@@ -1,6 +1,6 @@
 // Service worker de NIDO: guarda solo los archivos de la app para que abra sin internet.
 // Nunca guarda datos de Supabase.
-const VERSION = "nido-v10";
+const VERSION = "nido-v11";
 const ARCHIVOS = [
   "./", "index.html", "estilos.css", "manifest.webmanifest",
   "js/app.js", "js/config.js", "js/logica.js", "js/supabase.js", "js/ui.js",
@@ -56,7 +56,7 @@ self.addEventListener("push", (e) => {
   }));
 });
 
-const DESTINOS = { gym: "./?vista=gym", compras: "./?vista=casa&tab=comprar", plata: "./?vista=plata", pagos: "./?vista=casa&tab=pagos" };
+const DESTINOS = { hoy: "./?vista=hoy", gym: "./?vista=gym", compras: "./?vista=casa&tab=comprar", plata: "./?vista=plata", pagos: "./?vista=casa&tab=pagos" };
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();

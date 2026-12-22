@@ -1200,7 +1200,7 @@ function vistaNosotros() {
   return [pareja1, planes, tarjetaAvisos(), semanaDos, misHorarios, perfilCard, opciones, el("p", { className: "version" }, `NIDO ${VERSION} · ${estado.tiempoReal ? "en vivo" : "actualiza cada 30 s"}`)];
 }
 
-const AVISOS_BASE = { gym: true, tarjeta: true, compras: true, pagos: false };
+const AVISOS_BASE = { gym: true, tarjeta: true, compras: true, pagos: false, toques: true };
 const misAvisos = () => ({ ...AVISOS_BASE, ...(D("aviso_ajustes").find((a) => a.user_id === estado.yo.id) || {}) });
 
 function tarjetaAvisos() {
@@ -1223,6 +1223,7 @@ function tarjetaAvisos() {
   };
   const bloqueado = avisos.permiso() === "denied";
   return tarjeta("Avisos", { sub: activo ? "Prendidos en este celular" : "Cada uno elige los suyos" },
+    interruptor("toques", "Toques", "Cuando te manden un Te extraño, un Abrazo…"),
     interruptor("gym", "Día de gym", "A las 9, solo los días que tenés rutina"),
     interruptor("tarjeta", "Vencimiento de tarjeta", "Un día antes y el mismo día. Solo guarda nombre y día"),
     interruptor("compras", "El otro sumó a Compras", "Junta varias cosas en un solo aviso"),

@@ -8,3 +8,4 @@
 - Trigger avisar_compra en inventory: cuando alguien marca algo "se terminó", se anota para avisarle al otro.
 - pg_cron: "nido-avisos-cola" cada 5 minutos y "nido-avisos-diario" a las 12:00 UTC (9:00 San Juan), que llaman a la función avisos.
 - Función avisos (supabase/avisos/index.ts), verify_jwt apagado: valida el secreto del cron o la sesión del usuario.
+- 22/12: aviso_ajustes.toques y aviso_cola.tipo; trigger avisar_toque en touches manda el toque al instante.

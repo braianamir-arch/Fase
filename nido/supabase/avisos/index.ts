@@ -1,5 +1,5 @@
 // NIDO · avisos al celular (Web Push). Lo llaman:
-// - pg_cron cada 5 minutos (modo "cola": "X sumó a Compras") y a las 9:00 de San Juan (modo "diario").
+// - pg_cron cada 5 minutos y cada toque al instante (modo "cola": toques y "X sumó a Compras") y a las 9:00 de San Juan (modo "diario").
 // - la app, con la sesión del usuario, para "Probar aviso" (modo "prueba").
 // Nunca recibe ni guarda montos ni datos de Plata: de las tarjetas solo sabe nombre y día.
 import webpush from "npm:web-push@3.6.7";
@@ -55,7 +55,7 @@ async function unaVez(userId: string, clave: string) {
 async function ajustesDe() {
   const { data } = await sb.from("aviso_ajustes").select("*");
   const m = new Map((data || []).map((a) => [a.user_id, a]));
-  return (id: string) => ({ gym: true, tarjeta: true, compras: true, pagos: false, ...(m.get(id) || {}) });
+  return (id: string) => ({ gym: true, tarjeta: true, compras: true, pagos: false, toques: true, ...(m.get(id) || {}) });
 }
 
 async function diario() {
@@ -98,25 +98,45 @@ async function diario() {
   return res;
 }
 
+const TOQUES: Record<string, [string, string]> = {
+  te_extrano: ["❤️", "Te extraño"], que_haces: ["👋", "¿Qué hacés?"], llegaste: ["🏠", "¿Llegaste?"], comemos: ["🍽️", "¿Comemos?"],
+  te_amo: ["💋", "Te amo"], mira_esto: ["😂", "Mirá esto"], salgo: ["🚶", "Ya salgo"], abrazo: ["🫂", "Abrazo"],
+};
+const horaLocal = (iso: string) => new Date(new Date(iso).getTime() - 3 * 3600_000).toISOString().slice(11, 16);
+
 async function cola() {
   const t = local();
   if (t.hora >= 23 || t.hora < 8) return { silencio: true };
-  const { data: items } = await sb.from("aviso_cola").select("*").lt("created_at", new Date(Date.now() - 60_000).toISOString()).order("created_at").limit(200);
+  // Los toques salen al instante; lo de Compras espera un minuto para juntar varias cosas.
+  const { data: items } = await sb.from("aviso_cola").select("*")
+    .or(`tipo.eq.toque,created_at.lt."${new Date(Date.now() - 60_000).toISOString()}"`).order("created_at").limit(200);
   if (!items?.length) return { nada: true };
   await sb.from("aviso_cola").delete().in("id", items.map((i) => i.id));
   const aj = await ajustesDe();
   const viejo = Date.now() - 12 * 3600_000;
+  const { data: perfiles } = await sb.from("profiles").select("id,name");
+  const nombre = (id: string) => perfiles?.find((p) => p.id === id)?.name || "Tu pareja";
+  let enviados = 0;
   const grupos = new Map<string, { para: string; de: string; cosas: string[] }>();
   for (const i of items) {
-    if (new Date(i.created_at).getTime() < viejo || !aj(i.para).compras) continue;
+    if (new Date(i.created_at).getTime() < viejo) continue;
+    if (i.tipo === "toque") {
+      if (aj(i.para).toques === false) continue;
+      const [emoji, texto] = TOQUES[i.item] || ["💌", "Toque"];
+      const tarde = Date.now() - new Date(i.created_at).getTime() > 15 * 60_000;
+      enviados += await enviar(i.para, {
+        title: `${emoji} ${nombre(i.de)}: ${texto}`,
+        body: tarde ? `Te lo mandó a las ${horaLocal(i.created_at)}. Tocá para responderle.` : "Tocá para responderle con otro toque.",
+        tag: `toque-${i.id}`, url: "./?vista=hoy", acciones: [{ action: "hoy", title: "Responder" }],
+      });
+      continue;
+    }
+    if (!aj(i.para).compras) continue;
     const k = `${i.para}:${i.de}`;
     const g = grupos.get(k) || { para: i.para, de: i.de, cosas: [] };
     if (!g.cosas.some((c) => c.toLowerCase() === String(i.item).toLowerCase())) g.cosas.push(i.item);
     grupos.set(k, g);
   }
-  const { data: perfiles } = await sb.from("profiles").select("id,name");
-  const nombre = (id: string) => perfiles?.find((p) => p.id === id)?.name || "Tu pareja";
-  let enviados = 0;
   for (const g of grupos.values()) {
     enviados += await enviar(g.para, {
       title: `🛒 ${nombre(g.de)} sumó a Compras`,
