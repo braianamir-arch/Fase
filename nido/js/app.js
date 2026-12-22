@@ -5,10 +5,11 @@ import * as L from "./logica.js";
 import { $, el, boton, icono, toast, pedirDatos, elegir, deslizarParaCerrar, vibrar } from "./ui.js";
 import { vistaGym, diaQueToca } from "./gym.js";
 import { vistaPlata, plataCambio, plataSalir, plataRaiz } from "./plata.js";
+import * as avisos from "./avisos.js";
 
 const db = crearCliente({ url: SUPABASE_URL, clave: SUPABASE_CLAVE });
 
-const TABLAS = ["profiles", "settings", "work_templates", "shifts", "plans", "tasks", "inventory", "meals", "bills", "touches", "gym_sessions", "gym_routines", "gym_sets", "health_logs", "gym_settings"];
+const TABLAS = ["profiles", "settings", "work_templates", "shifts", "plans", "tasks", "inventory", "meals", "bills", "touches", "gym_sessions", "gym_routines", "gym_sets", "health_logs", "gym_settings", "shared_expenses", "dishes", "aviso_ajustes"];
 const TITULOS = { hoy: "Hoy", casa: "Casa", gym: "Gym", plata: "Plata", nosotros: "Nosotros" };
 const EMOJIS_PERFIL = ["🙂", "😎", "🦊", "🐻", "🐱", "🐶", "🌻", "🌙", "⭐", "🍀", "🔥", "🦋"];
 const COLORES = [["#E2725B", "Terracota"], ["#5B8DEF", "Azul"], ["#E86A9E", "Rosa"], ["#3FA672", "Verde"], ["#9B6BDF", "Violeta"], ["#E9A23B", "Mostaza"]];
@@ -42,6 +43,21 @@ const nombreDe = (id) => (id === estado.yo?.id ? "Vos" : perfil(id)?.name || "�
 const nombreReal = (id) => perfil(id)?.name || "—";
 
 // ---------- Arranque y sesión ----------
+// Un aviso abre NIDO en la pantalla que corresponde (?vista=gym, ?vista=casa&tab=comprar…).
+function irADestino(url) {
+  let q;
+  try { q = new URL(url, location.href).searchParams; } catch { return; }
+  const vista = q.get("vista");
+  const tab = q.get("tab");
+  if (!vista || !TITULOS[vista]) return;
+  if (vista === "casa" && ["comprar", "comida", "tareas", "pagos"].includes(tab)) estado.casaTab = tab;
+  estado.vista = vista;
+  if (estado.yo) { scrollTo({ top: 0 }); render(); }
+}
+irADestino(location.href);
+if (location.search) try { history.replaceState(null, "", location.pathname); } catch { /* nada */ }
+navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data?.tipo === "abrir") irADestino(e.data.url); });
+
 async function iniciar() {
   aplicarTema();
   deslizarParaCerrar($("#hoja"));
@@ -79,6 +95,8 @@ async function abrirSesion() {
   mostrarApp();
   if (!miPerfil()) await bienvenida();
   conectarVivo();
+  // Si este celular ya tenía los avisos prendidos, se vuelve a anotar en el servidor.
+  avisos.renovar(db).then((ok) => { estado.avisoActivo = ok; }).catch(() => {});
 }
 
 function mostrarLogin(mensaje = "") {
@@ -167,6 +185,9 @@ function consultas() {
     gym_sets: "order=updated_at.desc&limit=800",
     health_logs: `date=gte.${L.sumarDias(h, -180)}&order=date,created_at`,
     gym_settings: "",
+    shared_expenses: "order=date.desc,id.desc&limit=2000",
+    dishes: "order=name",
+    aviso_ajustes: "",
   };
 }
 
@@ -585,7 +606,7 @@ function vistaComprar() {
       toast(`${existe.name} pasó a "Se terminó"`);
       return;
     }
-    await cambiar("inventory", () => db.insertar("inventory", { name: nombre, category: adivinarCategoria(nombre, items), status: "rojo" }), { mensaje: `${nombre} agregado a la lista` });
+    await cambiar("inventory", () => db.insertar("inventory", { name: nombre, category: adivinarCategoria(nombre, items), status: "rojo", updated_by: estado.yo.id }), { mensaje: `${nombre} agregado a la lista` });
   });
 
   const filtro = el("div", { className: "segmentado" },
@@ -682,13 +703,82 @@ async function editarComida(fecha, slot, m) {
     titulo: `${slot === "almuerzo" ? "Almuerzo" : "Cena"} · ${L.cuandoTexto(fecha, hoy())}`,
     borrar: Boolean(m),
     campos: [
-      { nombre: "title", etiqueta: "¿Qué comen?", valor: m?.title || "", placeholder: "Ej: Milanesas con puré", lista: anteriores },
+      { nombre: "title", etiqueta: "¿Qué comen?", valor: m?.title || "", placeholder: "Ej: Milanesas con puré", lista: [...new Set([...anteriores, ...D("dishes").map((x) => x.name)])] },
+      { nombre: "ingredientes", etiqueta: "Ingredientes (opcional, separados por coma)", valor: (platoDe(m)?.ingredients || []).join(", "), placeholder: "Ej: carne, pan rallado, huevo, papas",
+        ayudaFn: (v) => { const p = platoPorNombre(v.title); return p && !v.ingredientes ? `Ya lo tenés guardado: ${p.ingredients.join(", ")}` : "Con esto NIDO te dice qué falta comprar."; } },
       { nombre: "cook", etiqueta: "¿Quién cocina?", tipo: "chips", opciones: opcionesCocinero(), valor: m?.cook ?? "" },
     ],
   });
   if (!d) return;
   if (d.borrar) return cambiar("meals", () => db.borrar("meals", m.id), { mensaje: "Borrado" });
-  await cambiar("meals", () => db.insertar("meals", { date: fecha, slot, title: d.title.trim(), cook: d.cook }, { conflicto: "date,slot" }), { mensaje: "Guardado" });
+  const titulo = d.title.trim();
+  const ingredientes = separarIngredientes(d.ingredientes);
+  await cambiar("meals", async () => {
+    let plato = platoPorNombre(titulo);
+    if (titulo && (ingredientes.length || plato)) {
+      const lista = ingredientes.length ? ingredientes : plato.ingredients;
+      if (!plato) [plato] = await db.insertar("dishes", { name: titulo, ingredients: lista });
+      else if (ingredientes.length && ingredientes.join("|") !== plato.ingredients.join("|")) [plato] = await db.actualizar("dishes", plato.id, { ingredients: lista });
+    }
+    return db.insertar("meals", { date: fecha, slot, title: titulo, cook: d.cook, dish_id: titulo ? plato?.id ?? null : null }, { conflicto: "date,slot" });
+  }, { mensaje: "Guardado" });
+  if (ingredientes.length) await recargar(["dishes"]);
+}
+
+const platoPorNombre = (nombre) => { const n = String(nombre || "").trim().toLowerCase(); return n ? D("dishes").find((x) => x.name.toLowerCase() === n) || null : null; };
+const platoDe = (m) => (m?.dish_id ? D("dishes").find((x) => x.id === m.dish_id) : null) || platoPorNombre(m?.title);
+export function separarIngredientes(texto) {
+  const vistos = new Set();
+  return String(texto || "").split(/[,\n;]+/).map((x) => x.trim().replace(/\s+/g, " ")).filter((x) => x && x.length <= 40)
+    .map((x) => x.charAt(0).toUpperCase() + x.slice(1)).filter((x) => !vistos.has(x.toLowerCase()) && vistos.add(x.toLowerCase())).slice(0, 40);
+}
+
+// Ingredientes del menú (de hoy en adelante, en la semana que se ve) contra lo que hay en casa.
+function faltantesDelMenu(sem) {
+  const h = hoy();
+  const inv = new Map(D("inventory").map((i) => [i.name.trim().toLowerCase(), i]));
+  const faltan = [], enLista = [], hay = [];
+  const vistos = new Set();
+  for (const d of sem) {
+    if (d.fecha < h) continue;
+    for (const m of [d.almuerzo, d.cena]) {
+      for (const ing of platoDe(m)?.ingredients || []) {
+        const k = ing.toLowerCase();
+        if (vistos.has(k)) continue;
+        vistos.add(k);
+        const i = inv.get(k);
+        if (!i || i.status === "amarillo") faltan.push({ nombre: ing, item: i || null });
+        else if (i.status === "rojo") enLista.push(ing);
+        else hay.push(ing);
+      }
+    }
+  }
+  return { faltan, enLista, hay };
+}
+
+async function pasarACompras(faltan) {
+  const items = D("inventory");
+  const ahora = new Date().toISOString();
+  vibrar([10, 40, 10]);
+  await cambiar("inventory", () => Promise.all(faltan.map((f) => (f.item
+    ? db.actualizar("inventory", f.item.id, { status: "rojo", updated_by: estado.yo.id, updated_at: ahora })
+    : db.insertar("inventory", { name: f.nombre, category: adivinarCategoria(f.nombre, items), status: "rojo", updated_by: estado.yo.id, updated_at: ahora })))),
+  { mensaje: `✓ ${faltan.length === 1 ? "Pasó 1 cosa" : `Pasaron ${faltan.length} cosas`} a Compras` });
+}
+
+function tarjetaFaltantes(sem) {
+  const { faltan, enLista, hay } = faltantesDelMenu(sem);
+  if (!faltan.length && !enLista.length && !hay.length) return null;
+  if (!faltan.length) {
+    return el("section", { className: "aviso-menu ok" },
+      el("strong", {}, "✓ Tenés todo para el menú"),
+      el("p", {}, enLista.length ? `${enLista.length === 1 ? "1 cosa ya está" : `${enLista.length} cosas ya están`} en Compras.` : "No falta nada de lo que anotaron."));
+  }
+  return el("section", { className: "aviso-menu" },
+    el("strong", {}, `Para el menú ${faltan.length === 1 ? "falta 1 cosa" : `faltan ${faltan.length} cosas`}`),
+    el("div", { className: "chips-menu" }, ...faltan.map((f) => el("span", {}, f.nombre))),
+    boton(faltan.length === 1 ? "Pasarla a Compras" : `Pasar las ${faltan.length} a Compras`, () => pasarACompras(faltan), "btn ancho"),
+    enLista.length ? el("small", {}, `${enLista.length === 1 ? "Otra ya está" : `Otras ${enLista.length} ya están`} en Compras.`) : null);
 }
 
 async function quienCocinaHoy(cook) {
@@ -743,6 +833,7 @@ function vistaComida() {
 
   return [
     esEsta ? quien : null,
+    tarjetaFaltantes(sem),
     nav,
     reparto.length ? el("p", { className: "nota centro" }, `Esta semana cocinaron · ${reparto.join(" · ")}`) : null,
     copiar,
@@ -844,10 +935,105 @@ async function marcarPago(b) {
   const nuevo = pagado ? { paid_month: null, paid_by: null } : { paid_month: mes, paid_by: estado.yo.id };
   alInstante("bills", b.id, nuevo);
   vibrar(10);
-  await cambiar("bills", () => db.actualizar("bills", b.id, nuevo), {
+  // Un pago del mes con monto también cuenta en las cuentas de los dos.
+  const conCuenta = async (fn) => { const r = await fn(); if (b.amount > 0) await (pagado ? sacarDeCuentas(b, mes) : sumarACuentas(b, mes)).catch(() => {}); return r; };
+  await cambiar("bills", () => conCuenta(() => db.actualizar("bills", b.id, nuevo)), {
     mensaje: pagado ? "" : `✓ ${b.title} pagado`,
     deshacer: pagado ? null : () => cambiar("bills", () => db.actualizar("bills", b.id, antes)),
   });
+}
+
+function sumarACuentas(b, mes) {
+  return db.insertar("shared_expenses", { concept: b.title, icon: b.icon || "🧾", amount: Number(b.amount), paid_by: estado.yo.id, date: hoy(), bill_id: b.id, bill_month: mes }, { conflicto: "bill_id,bill_month" })
+    .then(() => recargar(["shared_expenses"]));
+}
+function sacarDeCuentas(b, mes) {
+  return db.borrar("shared_expenses", { consulta: `bill_id=eq.${b.id}&bill_month=eq.${mes}` }).then(() => recargar(["shared_expenses"]));
+}
+
+// Saldo entre los dos: positivo = el otro me debe a mí.
+export function saldoCuentas(gastos, yo, mes) {
+  let neto = 0, mio = 0, otro = 0;
+  for (const g of gastos) {
+    const monto = Number(g.amount) || 0;
+    const parte = g.kind === "saldo" || g.split === "todo" ? monto : monto / 2;
+    neto += g.paid_by === yo ? parte : -parte;
+    if (g.kind !== "saldo" && String(g.date).startsWith(mes)) { if (g.paid_by === yo) mio += monto; else otro += monto; }
+  }
+  return { neto: Math.round(neto * 100) / 100, mio, otro };
+}
+
+const ICONOS_GASTO = ["🛒", "🧴", "💡", "🏠", "🍕", "🚗", "🐾", "🎁", "💊", "🧾"];
+
+function tarjetaCuentas() {
+  const h = hoy();
+  const mes = L.mesISO(h);
+  const otro = pareja();
+  const s = saldoCuentas(D("shared_expenses"), estado.yo.id, mes);
+  const r = Math.round(s.neto);
+  const nombreOtro = otro?.name || "Tu pareja";
+  const titulo = Math.abs(r) < 1 ? "Están a mano" : r > 0 ? `${nombreOtro} te debe ${L.fmtPlata(r)}` : `Le debés ${L.fmtPlata(-r)} a ${nombreOtro}`;
+  const mesNombre = L.deISO(h).toLocaleDateString("es-AR", { month: "long" });
+  const hero = el("section", { className: `cuentas-hero${Math.abs(r) < 1 ? " a-mano" : ""}` },
+    el("small", {}, "Cuentas de los dos"),
+    el("strong", {}, titulo),
+    el("div", { className: "cuentas-dos" },
+      el("span", {}, el("small", {}, `Vos pusiste en ${mesNombre}`), el("b", {}, L.fmtPlata(s.mio))),
+      el("span", {}, el("small", {}, `${nombreOtro} puso`), el("b", {}, L.fmtPlata(s.otro)))));
+  const acciones = el("div", { className: "acciones-cuentas" },
+    boton([icono("mas", "ico ico-chico"), "Gasto de los dos"], () => editarGastoCompartido(null), "btn"),
+    Math.abs(r) >= 1 ? boton("Saldar", () => saldar(r), "btn btn-suave") : null);
+  const lista = D("shared_expenses").slice(0, 12);
+  const filas = lista.map((g) => {
+    const quien = g.paid_by === estado.yo.id ? "Vos" : perfil(g.paid_by)?.name || "—";
+    const sub = g.kind === "saldo" ? `${quien} saldó la cuenta` : `${quien} · ${g.bill_id ? "pago del mes" : g.split === "todo" ? "lo debe entero el otro" : "a medias"}`;
+    const b = el("button", { type: "button", className: "fila" },
+      el("span", { className: "fila-emoji" }, g.kind === "saldo" ? "🤝" : g.icon || "🧾"),
+      el("span", { className: "fila-txt" }, el("strong", {}, g.concept), el("small", {}, `${L.cuandoTexto(g.date, h)} · ${sub}`)),
+      el("strong", { className: "monto" }, L.fmtPlata(Number(g.amount))));
+    b.addEventListener("click", () => editarGastoCompartido(g));
+    return b;
+  });
+  return [hero, acciones, tarjeta("Gastos de la casa", { sub: "Lo de cada uno en Plata sigue siendo privado" },
+    filas.length ? el("div", { className: "lista" }, ...filas) : vacio("Anotá el súper, la limpieza o lo que paguen para la casa, y NIDO lleva la cuenta.", "🧾"))];
+}
+
+async function editarGastoCompartido(g) {
+  const otro = pareja();
+  const quienes = [[estado.yo.id, `${miPerfil()?.emoji || "🙂"} Yo`], ...(otro ? [[otro.id, `${otro.emoji} ${otro.name}`]] : [])];
+  const d = await pedirDatos({
+    titulo: g ? (g.kind === "saldo" ? "Saldo" : "Editar gasto de los dos") : "Gasto de los dos",
+    borrar: Boolean(g),
+    campos: [
+      { nombre: "amount", etiqueta: "¿Cuánto?", tipo: "number", valor: g?.amount ?? "", requerido: true, placeholder: "$" },
+      ...(g?.kind === "saldo" ? [] : [
+        { nombre: "concept", etiqueta: "¿En qué?", valor: g?.concept || "", requerido: true, placeholder: "Ej: Súper" },
+        { nombre: "icon", etiqueta: "Ícono", tipo: "chips", opciones: ICONOS_GASTO.map((e) => [e, e]), valor: g?.icon || "🛒" },
+      ]),
+      { nombre: "paid_by", etiqueta: "¿Quién pagó?", tipo: "chips", opciones: quienes, valor: g?.paid_by || estado.yo.id },
+      ...(g?.kind === "saldo" ? [] : [{ nombre: "split", etiqueta: "¿Cómo se reparte?", tipo: "chips", opciones: [["mitad", "A medias"], ["todo", "Lo debe entero el otro"]], valor: g?.split || "mitad" }]),
+      { nombre: "date", etiqueta: "Día", tipo: "date", valor: g?.date || hoy(), requerido: true },
+    ],
+  });
+  if (!d) return;
+  if (d.borrar) return cambiar("shared_expenses", () => db.borrar("shared_expenses", g.id), { mensaje: "Borrado" });
+  const monto = Number(String(d.amount).replace(",", "."));
+  if (!(monto > 0)) return toast("Poné un monto", { tipo: "error" });
+  const fila = { amount: Math.round(monto * 100) / 100, paid_by: d.paid_by, date: d.date };
+  if (g?.kind !== "saldo") Object.assign(fila, { concept: d.concept.trim().slice(0, 80), icon: d.icon, split: d.split });
+  vibrar(10);
+  await cambiar("shared_expenses", () => (g ? db.actualizar("shared_expenses", g.id, fila) : db.insertar("shared_expenses", { ...fila, kind: "gasto" })), { mensaje: g ? "Guardado" : `✓ ${fila.concept}: ${L.fmtPlata(fila.amount)}` });
+}
+
+async function saldar(neto) {
+  const otro = pareja();
+  const deudor = neto > 0 ? otro : miPerfil();
+  const acreedor = neto > 0 ? miPerfil() : otro;
+  const monto = Math.abs(neto);
+  const d = await pedirDatos({ titulo: "Saldar la cuenta", texto: `Anota que ${deudor?.name || "uno"} le pagó ${L.fmtPlata(monto)} a ${acreedor?.name || "el otro"}. Las cuentas quedan en cero.`, ok: "Saldar" });
+  if (!d) return;
+  vibrar([10, 40, 10]);
+  await cambiar("shared_expenses", () => db.insertar("shared_expenses", { kind: "saldo", concept: "Saldo", icon: "🤝", amount: monto, paid_by: deudor.id, split: "todo", date: hoy() }), { mensaje: "🤝 Quedaron a mano" });
 }
 
 function casaPagos() {
@@ -857,6 +1043,7 @@ function casaPagos() {
   const pagados = lista.filter((b) => L.estadoPago(b, h).clave === "pagado").length;
   const mesNombre = L.deISO(h).toLocaleDateString("es-AR", { month: "long" });
   return [
+    ...tarjetaCuentas(),
     D("bills").length ? el("section", { className: "resumen-pagos" },
       el("div", {}, el("small", {}, `Falta pagar en ${mesNombre}`), el("strong", {}, L.fmtPlata(falta))),
       el("div", {}, el("small", {}, "Pagados"), el("strong", {}, `${pagados} de ${lista.length}`))) : null,
@@ -1010,7 +1197,89 @@ function vistaNosotros() {
   const planes = tarjeta("Planes", { accion: botonMas("Plan", () => editarPlan(null)) },
     proximos.length ? el("div", { className: "lista" }, ...proximos.slice(0, 8).map(filaPlan)) : vacio("Sin planes. ¿Salimos a algún lado?", "📅"));
 
-  return [pareja1, planes, semanaDos, misHorarios, perfilCard, opciones, el("p", { className: "version" }, `NIDO ${VERSION} · ${estado.tiempoReal ? "en vivo" : "actualiza cada 30 s"}`)];
+  return [pareja1, planes, tarjetaAvisos(), semanaDos, misHorarios, perfilCard, opciones, el("p", { className: "version" }, `NIDO ${VERSION} · ${estado.tiempoReal ? "en vivo" : "actualiza cada 30 s"}`)];
+}
+
+const AVISOS_BASE = { gym: true, tarjeta: true, compras: true, pagos: false };
+const misAvisos = () => ({ ...AVISOS_BASE, ...(D("aviso_ajustes").find((a) => a.user_id === estado.yo.id) || {}) });
+
+function tarjetaAvisos() {
+  if (!avisos.soporta()) {
+    const txt = avisos.esIOS() && !avisos.instalada()
+      ? "En iPhone los avisos llegan con NIDO en la pantalla de inicio: en Safari tocá Compartir, Agregar a inicio, y abrila desde el ícono."
+      : "Este navegador no puede recibir avisos. Abrí NIDO desde el ícono de la pantalla de inicio.";
+    return tarjeta("Avisos", {}, vacio(txt, "🔔"));
+  }
+  if (estado.avisoActivo === undefined) {
+    estado.avisoActivo = null;
+    avisos.suscripcion().then((s) => { estado.avisoActivo = Boolean(s) && avisos.permiso() === "granted"; render({ suave: true }); });
+  }
+  const aj = misAvisos();
+  const activo = estado.avisoActivo === true;
+  const interruptor = (clave, titulo, sub) => {
+    const input = el("input", { type: "checkbox", className: "interruptor", checked: aj[clave], disabled: !activo, role: "switch", ariaLabel: titulo });
+    input.addEventListener("change", () => cambiarAviso(clave, input.checked));
+    return el("label", { className: `ajuste-aviso${activo ? "" : " apagado"}` }, el("span", {}, el("strong", {}, titulo), el("small", {}, sub)), input);
+  };
+  const bloqueado = avisos.permiso() === "denied";
+  return tarjeta("Avisos", { sub: activo ? "Prendidos en este celular" : "Cada uno elige los suyos" },
+    interruptor("gym", "Día de gym", "A las 9, solo los días que tenés rutina"),
+    interruptor("tarjeta", "Vencimiento de tarjeta", "Un día antes y el mismo día. Solo guarda nombre y día"),
+    interruptor("compras", "El otro sumó a Compras", "Junta varias cosas en un solo aviso"),
+    interruptor("pagos", "Pagos de la casa", "El día que vence la luz, el agua…"),
+    el("p", { className: "nota" }, "No avisa entre las 23 y las 8."),
+    activo
+      ? el("div", { className: "botones-avisos" },
+        boton("Probar aviso", probarAviso, "btn btn-suave"),
+        boton("Apagar en este celular", async () => { await avisos.apagar(db); estado.avisoActivo = false; render({ suave: true }); toast("Avisos apagados en este celular"); }, "btn-mini"))
+      : boton(bloqueado ? "Avisos bloqueados: habilitalos en el celular" : "Activar avisos", activarAvisos, "btn btn-grande ancho"));
+}
+
+async function activarAvisos() {
+  try {
+    await avisos.activar(db);
+    estado.avisoActivo = true;
+    if (!D("aviso_ajustes").some((a) => a.user_id === estado.yo.id)) await db.insertar("aviso_ajustes", { user_id: estado.yo.id, ...AVISOS_BASE }, { conflicto: "user_id" }).catch(() => {});
+    await recargar(["aviso_ajustes"]);
+    vibrar([10, 40, 10]);
+    toast("🔔 Avisos prendidos");
+    probarAviso();
+  } catch (err) {
+    toast(err.message, { tipo: "error" });
+    render({ suave: true });
+  }
+}
+
+async function probarAviso() {
+  try {
+    const r = await db.funcion("avisos", { modo: "prueba" });
+    toast(r?.enviados ? "Te mandé un aviso de prueba" : "No encontré este celular. Tocá Activar de nuevo.", r?.enviados ? {} : { tipo: "error" });
+    if (!r?.enviados) { estado.avisoActivo = false; render({ suave: true }); }
+  } catch (err) {
+    toast(err.message, { tipo: "error" });
+  }
+}
+
+async function cambiarAviso(clave, valor) {
+  const fila = { ...misAvisos(), [clave]: valor, user_id: estado.yo.id, updated_at: new Date().toISOString() };
+  await cambiar("aviso_ajustes", () => db.insertar("aviso_ajustes", fila, { conflicto: "user_id" }), { mensaje: valor ? "Aviso prendido" : "Aviso apagado" });
+  if (clave === "tarjeta" && !valor) { firmaTarjetas = null; await db.borrar("aviso_tarjetas", { consulta: `user_id=eq.${estado.yo.id}` }).catch(() => {}); }
+}
+
+// Plata está cifrada: para avisar del vencimiento se guarda solo el nombre y el día de cada tarjeta.
+let firmaTarjetas = null;
+async function avisoTarjetas(tarjetas = []) {
+  if (estado.avisoActivo !== true || !misAvisos().tarjeta) return;
+  const vistos = new Set();
+  const filas = tarjetas.map((t) => ({ user_id: estado.yo.id, nombre: String(t.nombre || "Tarjeta").trim().slice(0, 40) || "Tarjeta", dia: Math.min(31, Math.max(1, Math.round(Number(t.vence)) || 5)) }))
+    .filter((f) => !vistos.has(f.nombre.toLowerCase()) && vistos.add(f.nombre.toLowerCase()));
+  const firma = JSON.stringify(filas);
+  if (firma === firmaTarjetas) return;
+  firmaTarjetas = firma;
+  try {
+    await db.borrar("aviso_tarjetas", { consulta: `user_id=eq.${estado.yo.id}` });
+    if (filas.length) await db.insertar("aviso_tarjetas", filas, { conflicto: "user_id,nombre" });
+  } catch { firmaTarjetas = null; }
 }
 
 async function guardarPerfil(datos) {
@@ -1067,7 +1336,7 @@ function aplicarTema() {
   colorBarra();
 }
 function colorBarra() {
-  const fondo = getComputedStyle(document.body).getPropertyValue("--fondo").trim() || "#F2F2F7";
+  const fondo = getComputedStyle(document.body).getPropertyValue("--fondo").trim() || "#F4F4F6";
   $("#color-tema").setAttribute("content", fondo);
 }
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", colorBarra);
@@ -1089,8 +1358,11 @@ function ajusteLocal(clave, valor) {
 }
 const ctx = {
   get estado() { return estado; }, D, db, L, hoy, el, boton, icono, toast, pedirDatos, elegir, vibrar,
-  cambiar, recargar, render, tarjeta, vacio, avatar, pildora, botonMas, botonEditar, miPerfil, pareja, tarjetaGym, registrarGym, ajusteLocal,
+  cambiar, recargar, render, tarjeta, vacio, avatar, pildora, botonMas, botonEditar, miPerfil, pareja, tarjetaGym, registrarGym, ajusteLocal, avisoTarjetas,
 };
+
+// Título grande arriba (como One UI) que se achica al bajar.
+addEventListener("scroll", () => document.body.classList.toggle("compacta", scrollY > 48), { passive: true });
 
 // Al pasar la medianoche o volver a la app, "hoy" cambia: se repinta cada minuto.
 setInterval(() => { if (estado.yo && !document.hidden && !$("#hoja").open) render({ suave: true }); }, 60000);

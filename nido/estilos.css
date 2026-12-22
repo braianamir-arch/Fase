@@ -621,3 +621,107 @@ details.plegado[open] > summary { margin-bottom: 8px; }
 .kv:last-child { border-bottom: 0; }
 .kv span { color: var(--texto-2); }
 .kv b { text-align: right; font-weight: 600; }
+
+/* ---------- Menú: lo que falta ---------- */
+.aviso-menu { display: grid; gap: 10px; padding: 16px 18px; border-radius: var(--radio); background: var(--amarillo-suave); }
+.aviso-menu strong { font-size: 16px; }
+.aviso-menu small, .aviso-menu p { font-size: 13px; color: var(--texto-2); }
+.aviso-menu.ok { background: var(--verde-suave); }
+.aviso-menu.ok strong { color: var(--verde); }
+.chips-menu { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips-menu span { padding: 6px 12px; border-radius: 999px; background: var(--superficie); font-size: 13.5px; font-weight: 600; }
+
+/* ---------- Cuentas de los dos ---------- */
+.cuentas-hero { position: relative; overflow: hidden; isolation: isolate; display: grid; gap: 4px; padding: 20px; border-radius: var(--radio); color: #fff;
+  background: linear-gradient(135deg, #2F6BEA, #4C8DFF 60%, #7FB0FF); }
+.cuentas-hero.a-mano { background: linear-gradient(135deg, #1E9A54, #34C26B 60%, #7EDC9F); }
+.cuentas-hero::after { content: ""; position: absolute; right: -50px; top: -50px; width: 170px; height: 170px; border-radius: 50%; background: rgba(255, 255, 255, .14); z-index: -1; }
+.cuentas-hero > small { opacity: .9; font-weight: 600; font-size: 13px; }
+.cuentas-hero > strong { font-size: 25px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; }
+.cuentas-dos { display: flex; gap: 22px; margin-top: 8px; }
+.cuentas-dos span { display: grid; }
+.cuentas-dos small { font-size: 12px; opacity: .85; }
+.cuentas-dos b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.acciones-cuentas { display: flex; gap: 10px; }
+.acciones-cuentas .btn { flex: 1; }
+
+/* ---------- Avisos ---------- */
+.ajuste-aviso { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 2px; border-bottom: 1px solid var(--borde); cursor: pointer; }
+.ajuste-aviso span { display: grid; gap: 1px; }
+.ajuste-aviso strong { font-size: 15.5px; font-weight: 650; }
+.ajuste-aviso small { font-size: 12.5px; color: var(--texto-2); }
+.ajuste-aviso.apagado { opacity: .55; }
+.interruptor { -webkit-appearance: none; appearance: none; flex: none; width: 50px; height: 30px; padding: 0; border: 0; border-radius: 999px; background: var(--superficie-2); position: relative; transition: background .25s var(--suave); cursor: pointer; }
+.interruptor::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .25s var(--suave); }
+.interruptor:checked { background: var(--acento); }
+.interruptor:checked::after { transform: translateX(20px); }
+.interruptor:focus { background: var(--superficie-2); }
+.interruptor:checked:focus { background: var(--acento); }
+.botones-avisos { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.botones-avisos .btn { flex: 1; }
+
+/* =====================================================================
+   Estilo One UI (hecho propio): título grande arriba, tarjetas grandes y redondas,
+   mucho aire, lo que se toca abajo al alcance del pulgar y barra flotante.
+   ===================================================================== */
+:root {
+  --fondo: #F4F4F6;
+  --superficie: #FFFFFF;
+  --superficie-2: #EEEEF1;
+  --texto: #111114;
+  --texto-2: #6B6B73;
+  --texto-3: #A7A7AF;
+  --borde: rgba(0, 0, 0, .07);
+  --acento: #3E7BFA;
+  --acento-suave: #E3ECFF;
+  --radio: 26px;
+  --sombra: none;
+  --barra: rgba(244, 244, 246, .86);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema="claro"]) {
+    --fondo: #000000; --superficie: #17171A; --superficie-2: #26262B; --texto: #F5F5F7; --texto-2: #9A9AA3; --texto-3: #5E5E66;
+    --borde: rgba(255, 255, 255, .08); --acento: #5C8FFF; --acento-suave: #16264A; --barra: rgba(10, 10, 12, .82);
+  }
+}
+:root[data-tema="oscuro"] {
+  --fondo: #000000; --superficie: #17171A; --superficie-2: #26262B; --texto: #F5F5F7; --texto-2: #9A9AA3; --texto-3: #5E5E66;
+  --borde: rgba(255, 255, 255, .08); --acento: #5C8FFF; --acento-suave: #16264A; --barra: rgba(10, 10, 12, .82);
+}
+body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; }
+
+/* Título grande con aire arriba; al bajar se achica y queda fijo. */
+.cabecera { padding: calc(env(safe-area-inset-top) + 9vh) 22px 18px; background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none;
+  transition: padding .3s var(--suave), background .3s; }
+.cabecera-fecha { font-size: 14px; font-weight: 600; letter-spacing: .01em; }
+.cabecera-titulo { font-size: 38px; font-weight: 750; letter-spacing: -.03em; transition: font-size .3s var(--suave); }
+body.compacta .cabecera { padding: calc(env(safe-area-inset-top) + 10px) 22px 10px; background: var(--barra);
+  -webkit-backdrop-filter: saturate(1.6) blur(20px); backdrop-filter: saturate(1.6) blur(20px); }
+body.compacta .cabecera-titulo { font-size: 22px; }
+body.compacta .cabecera-fecha { display: none; }
+.estado-vivo { margin-bottom: 18px; }
+body.compacta .estado-vivo { margin-bottom: 9px; }
+
+.vista { gap: 12px; padding: 4px 14px calc(env(safe-area-inset-bottom) + 112px); }
+.tarjeta { padding: 18px; gap: 12px; }
+.tarjeta-cab h2 { font-size: 18px; font-weight: 750; }
+
+/* Barra de pestañas flotante */
+.tabs { left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 10px); padding: 6px; border: 0; border-radius: 30px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .12), 0 0 0 1px var(--borde); max-width: 560px; margin: 0 auto; }
+.tab { font-size: 11.5px; border-radius: 24px; }
+.tab.activa { font-weight: 750; }
+.tab-ico { width: 56px; height: 32px; }
+
+/* Botones en forma de píldora */
+.btn { border-radius: 999px; font-weight: 700; }
+.btn-grande { min-height: 56px; }
+.btn-mini { border-radius: 999px; }
+input, select, textarea { border-radius: 18px; }
+.segmentado { padding: 4px; border-radius: 999px; }
+.segmento { border-radius: 999px; }
+.fila { border-radius: 18px; }
+.fila-emoji { border-radius: 15px; }
+.hoja { border-radius: 32px 32px 0 0; }
+.plata-hero, .cuentas-hero, .aviso-menu { border-radius: var(--radio); }
+.tc { border-radius: 22px; }
