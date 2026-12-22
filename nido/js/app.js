@@ -1055,7 +1055,7 @@ function aplicarTema() {
   colorBarra();
 }
 function colorBarra() {
-  const fondo = getComputedStyle(document.body).getPropertyValue("--fondo").trim() || "#F6F1EA";
+  const fondo = getComputedStyle(document.body).getPropertyValue("--fondo").trim() || "#F2F2F7";
   $("#color-tema").setAttribute("content", fondo);
 }
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", colorBarra);
