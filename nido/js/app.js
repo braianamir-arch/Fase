@@ -3,11 +3,13 @@ import { SUPABASE_URL, SUPABASE_CLAVE, VERSION } from "./config.js";
 import { crearCliente } from "./supabase.js";
 import * as L from "./logica.js";
 import { $, el, boton, icono, toast, pedirDatos, elegir, deslizarParaCerrar, vibrar } from "./ui.js";
+import { vistaGym, diaQueToca } from "./gym.js";
+import { vistaPlata, plataCambio, plataSalir } from "./plata.js";
 
 const db = crearCliente({ url: SUPABASE_URL, clave: SUPABASE_CLAVE });
 
-const TABLAS = ["profiles", "settings", "work_templates", "shifts", "plans", "tasks", "inventory", "meals", "bills", "touches", "gym_sessions"];
-const TITULOS = { hoy: "Hoy", comprar: "Comprar", comida: "Comida", casa: "Casa", nosotros: "Nosotros" };
+const TABLAS = ["profiles", "settings", "work_templates", "shifts", "plans", "tasks", "inventory", "meals", "bills", "touches", "gym_sessions", "gym_routines", "gym_sets", "health_logs"];
+const TITULOS = { hoy: "Hoy", casa: "Casa", gym: "Gym", plata: "Plata", nosotros: "Nosotros" };
 const EMOJIS_PERFIL = ["🙂", "😎", "🦊", "🐻", "🐱", "🐶", "🌻", "🌙", "⭐", "🍀", "🔥", "🦋"];
 const COLORES = [["#E2725B", "Terracota"], ["#5B8DEF", "Azul"], ["#E86A9E", "Rosa"], ["#3FA672", "Verde"], ["#9B6BDF", "Violeta"], ["#E9A23B", "Mostaza"]];
 const ICONOS_PAGO = ["💡", "💧", "🔥", "🏠", "📶", "📱", "📺", "🚗", "🏋️", "💳", "🧾"];
@@ -19,7 +21,8 @@ const estado = {
   yo: null,
   datos: Object.fromEntries(TABLAS.map((t) => [t, []])),
   vista: "hoy",
-  casaTab: "tareas",
+  casaTab: "comprar",
+  gymDia: null,
   comprarFiltro: "comprar",
   semanaComida: L.fechaISO(),
   enLinea: navigator.onLine,
@@ -160,6 +163,9 @@ function consultas() {
     bills: "order=due_day",
     touches: "order=created_at.desc&limit=30",
     gym_sessions: `date=gte.${L.sumarDias(h, -400)}&order=date.desc,time.desc`,
+    gym_routines: "order=position",
+    gym_sets: "order=updated_at.desc&limit=800",
+    health_logs: `date=gte.${L.sumarDias(h, -120)}&order=date,created_at`,
   };
 }
 
@@ -199,6 +205,7 @@ let temporizadorVivo = null;
 function conectarVivo() {
   canal?.cerrar();
   canal = db.tiempoReal(({ tabla }) => {
+    if (tabla === "bovedas") return plataCambio(ctx);
     if (!TABLAS.includes(tabla)) return;
     pendientes.add(tabla);
     clearTimeout(temporizadorVivo);
@@ -312,7 +319,8 @@ function irA(vista) {
   render();
 }
 
-const VISTAS = { hoy: vistaHoy, comprar: vistaComprar, comida: vistaComida, casa: vistaCasa, nosotros: vistaNosotros };
+const VISTAS = { hoy: vistaHoy, casa: vistaCasa, gym: () => vistaGym(ctx), plata: () => vistaPlata(ctx), nosotros: vistaNosotros };
+const irACasa = (tab) => { estado.casaTab = tab; if (estado.vista === "casa") render(); else irA("casa"); };
 
 function render({ suave = false } = {}) {
   if (!estado.yo || $("#app").hidden) return;
@@ -324,9 +332,7 @@ function render({ suave = false } = {}) {
   $("#btn-pareja").replaceChildren(avatar(yo, "chico"));
 
   const faltan = D("inventory").filter((i) => i.status === "rojo").length;
-  $("#badge-comprar").textContent = faltan;
-  $("#badge-comprar").hidden = !faltan;
-  const urgentes = D("bills").filter((b) => ["vencido", "hoy"].includes(L.estadoPago(b, h).clave)).length
+  const urgentes = faltan + D("bills").filter((b) => ["vencido", "hoy"].includes(L.estadoPago(b, h).clave)).length
     + D("tasks").filter((t) => L.estadoTarea(t, h).atrasada).length;
   $("#badge-casa").textContent = urgentes;
   $("#badge-casa").hidden = !urgentes;
@@ -423,39 +429,53 @@ function vistaHoy() {
 
   // Alertas de pagos
   const pagosUrgentes = L.ordenarPagos(D("bills"), h).filter((b) => ["vencido", "hoy", "pronto"].includes(L.estadoPago(b, h).clave));
-  const pagos = pagosUrgentes.length ? tarjeta("Pagos que se vienen", { accion: boton("Ver", () => { estado.casaTab = "pagos"; irA("casa"); }, "btn-mini") },
+  const pagos = pagosUrgentes.length ? tarjeta("Pagos que se vienen", { accion: boton("Ver", () => irACasa("pagos"), "btn-mini") },
     ...pagosUrgentes.slice(0, 4).map(filaPago)) : null;
 
   // Comida de hoy
   const comidaHoy = ["almuerzo", "cena"].map((slot) => D("meals").find((m) => m.date === h && m.slot === slot));
-  const comida = tarjeta("Comida de hoy", { accion: boton("Semana", () => irA("comida"), "btn-mini") },
+  const comida = tarjeta("Comida de hoy", { accion: boton("Semana", () => irACasa("comida"), "btn-mini") },
     ...["almuerzo", "cena"].map((slot, i) => filaComida(h, slot, comidaHoy[i])));
 
   // Falta en casa
   const faltan = L.agruparInventario(D("inventory")).rojo;
-  const falta = tarjeta("Falta en casa", { accion: boton("Lista", () => irA("comprar"), "btn-mini") },
-    faltan.length
-      ? el("div", { className: "chips-falta" }, ...faltan.map((i) => boton([el("span", { className: "punto rojo" }), i.name], () => marcarComprado(i), "chip-falta", { title: "Tocá cuando lo compres" })))
-      : vacio("No falta nada. ¡Bien ahí!", "🎉"),
-    faltan.length ? el("p", { className: "nota" }, "Tocá un producto cuando lo compres.") : null);
+  const falta = faltan.length ? tarjeta("Falta en casa", { accion: boton("Lista", () => irACasa("comprar"), "btn-mini") },
+    el("div", { className: "chips-falta" }, ...faltan.map((i) => boton([el("span", { className: "punto rojo" }), i.name], () => marcarComprado(i), "chip-falta", { title: "Tocá cuando lo compres" }))),
+    el("p", { className: "nota" }, "Tocá un producto cuando lo compres.")) : null;
 
   // Para hacer
   const tareasHoy = L.ordenarTareas(D("tasks"), h).filter((t) => {
     const e = L.estadoTarea(t, h);
     return !e.hecha && (e.paraHoy || e.atrasada) && (!t.assigned_to || t.assigned_to === estado.yo.id);
   });
-  const tareas = tarjeta("Para hacer hoy", { accion: boton("Todas", () => { estado.casaTab = "tareas"; irA("casa"); }, "btn-mini") },
-    tareasHoy.length ? el("div", { className: "lista" }, ...tareasHoy.slice(0, 5).map(filaTarea)) : vacio("Nada pendiente para hoy.", "🧘"));
+  const tareas = tareasHoy.length ? tarjeta("Para hacer hoy", { accion: boton("Todas", () => irACasa("tareas"), "btn-mini") },
+    el("div", { className: "lista" }, ...tareasHoy.slice(0, 5).map(filaTarea))) : null;
 
   // Planes
   const proximos = D("plans").filter((p) => !p.done && p.date >= h && p.date <= L.sumarDias(h, 14));
-  const planes = tarjeta("Planes", { accion: botonMas("Plan", () => editarPlan(null)) },
-    proximos.length ? el("div", { className: "lista" }, ...proximos.slice(0, 6).map(filaPlan)) : vacio("Sin planes. ¿Salimos a algún lado?", "📅"));
+  const planes = proximos.length ? tarjeta("Planes", { accion: botonMas("Plan", () => editarPlan(null)) },
+    el("div", { className: "lista" }, ...proximos.slice(0, 4).map(filaPlan))) : null;
 
-  // Gym
-  const gym = tarjetaGym(true);
+  return [ustedes, comida, falta, tarjetaGymHoy(), tareas, pagos, planes, toques];
+}
 
-  return [ustedes, toques, pagos, comida, falta, tareas, planes, gym];
+// Qué entrenamiento toca hoy: una sola fila que lleva a Gym.
+function tarjetaGymHoy() {
+  const h = hoy();
+  const rutinas = D("gym_routines").filter((r) => r.user_id === estado.yo.id).sort((a, b) => a.position - b.position);
+  const toca = diaQueToca(rutinas, h);
+  if (!toca) return tarjetaGym(true);
+  const sesion = D("gym_sessions").find((s) => s.user_id === estado.yo.id && s.date === h);
+  const hechos = sesion ? D("gym_sets").filter((x) => x.session_id === sesion.id).length : 0;
+  const total = toca.rutina.exercises.length;
+  const b = el("button", { type: "button", className: "fila gym-hoy" },
+    el("span", { className: "fila-emoji" }, hechos >= total ? "✅" : "🏋️"),
+    el("span", { className: "fila-txt" },
+      el("strong", {}, toca.hoy ? `Hoy toca ${toca.rutina.label}` : `Hoy descansás`),
+      el("small", {}, toca.hoy ? (hechos ? `${hechos} de ${total} ejercicios` : `${total} ejercicios`) : `Lo próximo: ${toca.rutina.label}`)),
+    icono("derecha"));
+  b.addEventListener("click", () => { if (toca.hoy) estado.gymDia = toca.rutina.day_key; irA("gym"); });
+  return tarjeta("Gym", {}, b);
 }
 
 // ---------- Turnos ----------
@@ -720,10 +740,15 @@ function vistaComida() {
 
 // ---------- CASA ----------
 function vistaCasa() {
-  const tabs = el("div", { className: "segmentado" },
-    ...[["tareas", "Tareas"], ["pagos", "Pagos"], ["gym", ajustes().gym_name || "Gym"]].map(([v, t]) =>
-      boton(t, () => { estado.casaTab = v; render({ suave: true }); }, `segmento${estado.casaTab === v ? " activo" : ""}`)));
-  const contenido = { tareas: casaTareas, pagos: casaPagos, gym: casaGym }[estado.casaTab]();
+  const h = hoy();
+  const faltan = D("inventory").filter((i) => i.status === "rojo").length;
+  const tareas = D("tasks").filter((t) => L.estadoTarea(t, h).atrasada).length;
+  const pagos = D("bills").filter((b) => ["vencido", "hoy"].includes(L.estadoPago(b, h).clave)).length;
+  if (!["comprar", "comida", "tareas", "pagos"].includes(estado.casaTab)) estado.casaTab = "comprar";
+  const tabs = el("div", { className: "segmentado casa-tabs" },
+    ...[["comprar", "Compras", faltan], ["comida", "Comida", 0], ["tareas", "Tareas", tareas], ["pagos", "Pagos", pagos]].map(([v, t, n]) =>
+      boton([t, n ? el("span", { className: "punto-aviso" }, String(n)) : null], () => { estado.casaTab = v; vibrar(6); render({ suave: true }); }, `segmento${estado.casaTab === v ? " activo" : ""}`)));
+  const contenido = { comprar: vistaComprar, comida: vistaComida, tareas: casaTareas, pagos: casaPagos }[estado.casaTab]();
   return [tabs, ...contenido];
 }
 
@@ -847,7 +872,7 @@ async function editarPago(b) {
   await cambiar("bills", () => (b ? db.actualizar("bills", b.id, fila) : db.insertar("bills", fila)), { mensaje: "Pago guardado" });
 }
 
-function tarjetaGym(compacta = false) {
+function tarjetaGym(compacta = false, conBoton = true) {
   const h = hoy();
   const nombre = ajustes().gym_name || "Gym";
   const personas = [miPerfil(), pareja()].filter(Boolean);
@@ -863,11 +888,11 @@ function tarjetaGym(compacta = false) {
         el("small", {}, `${n} de ${objetivo} esta semana${racha > 1 ? ` · 🔥 ${racha} semanas seguidas` : ""}`)),
       puntos);
   });
-  return tarjeta(`🏋️ ${nombre}`, { accion: compacta ? boton("Ver", () => { estado.casaTab = "gym"; irA("casa"); }, "btn-mini") : null },
+  return tarjeta(compacta ? `🏋️ ${nombre}` : "La semana", { accion: compacta ? boton("Ver", () => irA("gym"), "btn-mini") : null },
     ...filas,
     fuiHoy
       ? el("p", { className: "nota ok" }, "✓ Hoy ya entrenaste. ¡Bien!")
-      : boton("💪 Fui hoy", () => registrarGym(h), "btn ancho"));
+      : conBoton ? boton("💪 Fui hoy", () => registrarGym(h), "btn ancho") : null);
 }
 
 async function registrarGym(fecha, hora = null) {
@@ -875,30 +900,6 @@ async function registrarGym(fecha, hora = null) {
   const ahora = new Date();
   const h = hora || `${String(ahora.getHours()).padStart(2, "0")}:${String(ahora.getMinutes()).padStart(2, "0")}`;
   await cambiar("gym_sessions", () => db.insertar("gym_sessions", { date: fecha, time: h }), { mensaje: "💪 Entrenamiento registrado" });
-}
-
-function casaGym() {
-  const mias = D("gym_sessions").filter((s) => s.user_id === estado.yo.id).slice(0, 12);
-  return [
-    tarjetaGym(false),
-    tarjeta("Tus últimos entrenamientos", {
-      accion: botonMas("Otro día", async () => {
-        const d = await pedirDatos({
-          titulo: "Registrar otro día",
-          campos: [
-            { nombre: "date", etiqueta: "Día", tipo: "date", valor: L.sumarDias(hoy(), -1), requerido: true },
-            { nombre: "time", etiqueta: "Hora", tipo: "time", valor: "" },
-          ],
-        });
-        if (d) await registrarGym(d.date, d.time || null);
-      }),
-    },
-    mias.length ? el("div", { className: "lista" }, ...mias.map((s) => el("div", { className: "fila" },
-      el("span", { className: "fila-emoji" }, "💪"),
-      el("div", { className: "fila-txt" }, el("strong", {}, L.cuandoTexto(s.date, hoy())), el("small", {}, s.time ? `a las ${L.hora(s.time)}` : "")),
-      boton(icono("basura"), () => cambiar("gym_sessions", () => db.borrar("gym_sessions", s.id), { mensaje: "Borrado" }), "redondo", { ariaLabel: "Borrar" }))))
-      : vacio("Todavía no registraste entrenamientos.", "🏋️")),
-  ];
 }
 
 // ---------- Planes ----------
@@ -989,10 +990,15 @@ function vistaNosotros() {
     boton([icono("salir"), "Cerrar sesión"], async () => {
       if (!confirm("¿Cerrar sesión en este celular?")) return;
       try { localStorage.removeItem(`nido-cache-${estado.yo.id}`); } catch { /* nada */ }
+      plataSalir();
       await db.salir();
     }, "fila-ajuste peligro"));
 
-  return [pareja1, semanaDos, misHorarios, perfilCard, opciones, el("p", { className: "version" }, `NIDO ${VERSION} · ${estado.tiempoReal ? "en vivo" : "actualiza cada 30 s"}`)];
+  const proximos = D("plans").filter((p) => !p.done && p.date >= h);
+  const planes = tarjeta("Planes", { accion: botonMas("Plan", () => editarPlan(null)) },
+    proximos.length ? el("div", { className: "lista" }, ...proximos.slice(0, 8).map(filaPlan)) : vacio("Sin planes. ¿Salimos a algún lado?", "📅"));
+
+  return [pareja1, planes, semanaDos, misHorarios, perfilCard, opciones, el("p", { className: "version" }, `NIDO ${VERSION} · ${estado.tiempoReal ? "en vivo" : "actualiza cada 30 s"}`)];
 }
 
 async function guardarPerfil(datos) {
@@ -1059,6 +1065,20 @@ function registrarSW() {
   if (!("serviceWorker" in navigator) || location.protocol === "file:") return;
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
+
+// Lo que necesitan las pantallas de Gym y Plata (módulos aparte).
+function ajusteLocal(clave, valor) {
+  const k = `nido-${clave}-${estado.yo?.id}`;
+  try {
+    if (valor === undefined) return localStorage.getItem(k);
+    localStorage.setItem(k, valor);
+  } catch { return null; }
+  return valor;
+}
+const ctx = {
+  get estado() { return estado; }, D, db, L, hoy, el, boton, icono, toast, pedirDatos, elegir, vibrar,
+  cambiar, recargar, render, tarjeta, vacio, avatar, pildora, botonMas, miPerfil, pareja, tarjetaGym, registrarGym, ajusteLocal,
+};
 
 // Al pasar la medianoche o volver a la app, "hoy" cambia: se repinta cada minuto.
 setInterval(() => { if (estado.yo && !document.hidden && !$("#hoja").open) render({ suave: true }); }, 60000);

@@ -201,7 +201,7 @@ textarea { resize: vertical; min-height: 84px; }
 /* Barra de pestañas */
 .tabs {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: grid; grid-template-columns: repeat(4, 1fr);
   padding: 6px 6px calc(env(safe-area-inset-bottom) + 6px);
   background: var(--barra);
   -webkit-backdrop-filter: saturate(1.6) blur(18px);
@@ -484,3 +484,43 @@ button.fila:active { background: var(--superficie-2); }
   .fila:hover, .opcion:hover { background: var(--superficie-2); }
   .btn:hover { filter: brightness(1.05); }
 }
+
+/* ---------- Casa: pestañas internas ---------- */
+.casa-tabs { position: sticky; top: 0; z-index: 5; }
+.casa-tabs .segmento { padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.punto-aviso { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--rojo); color: #fff; font-size: 11px; font-weight: 800; line-height: 18px; }
+.segmentado.desliza { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.segmentado.desliza::-webkit-scrollbar { display: none; }
+.segmentado.desliza .segmento { flex: 0 0 auto; }
+
+/* ---------- Gym ---------- */
+.fila.ejercicio { min-height: 56px; text-align: left; width: 100%; }
+.fila.ejercicio.hecho .fila-txt small { color: var(--verde); font-weight: 600; }
+.fila.gym-hoy { width: 100%; text-align: left; }
+.datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.dato { display: grid; justify-items: start; gap: 2px; padding: 12px; border-radius: 16px; background: var(--superficie-2); text-align: left; transition: transform .15s var(--suave); }
+.dato:active { transform: scale(.96); }
+.dato strong { font-size: 20px; font-weight: 800; letter-spacing: -.01em; }
+.dato small { font-size: 12px; color: var(--texto-2); }
+.dato-emoji { font-size: 18px; }
+
+/* ---------- Plata ---------- */
+.plata-principal { display: grid; gap: 6px; padding: 20px 18px; border-radius: var(--radio); background: var(--superficie); box-shadow: var(--sombra); }
+.plata-principal > small { color: var(--texto-2); font-weight: 600; }
+.plata-principal > strong { font-size: 38px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.plata-principal > strong.negativo { color: var(--rojo); }
+.plata-fila { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 4px 0 6px; }
+.plata-fila span { display: grid; }
+.plata-fila small { font-size: 12px; color: var(--texto-2); }
+.plata-fila b { font-variant-numeric: tabular-nums; }
+.monto { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plata-pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.plata-pie a.btn { text-decoration: none; font-size: 14px; }
+.candado { display: grid; gap: 12px; justify-items: center; text-align: center; padding: 8px 4px; }
+.candado-ico { width: 64px; height: 64px; display: grid; place-items: center; border-radius: 22px; background: var(--acento-suave); color: var(--acento); }
+.candado-ico .ico { width: 30px; height: 30px; }
+.candado h2 { font-size: 20px; font-weight: 800; }
+.candado p { color: var(--texto-2); font-size: 14px; }
+.candado input[type="password"] { width: 100%; }
+.recordar { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--texto-2); }
+.recordar input { width: 20px; height: 20px; padding: 0; -webkit-appearance: checkbox; appearance: auto; accent-color: var(--acento); }
