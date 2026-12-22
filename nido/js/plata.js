@@ -322,6 +322,7 @@ function pantallaResumen(c) {
 function inicio(c, x) {
   const { el, boton, tarjeta, vacio, L } = c;
   const { f, mes, h, tasas } = x;
+  c.avisoTarjetas?.(f.tarjetas);
   // Mismas cotizaciones que usa Todo en uno (guardadas en la bóveda): sin ellas los gastos
   // en dólares no se sumaban y los totales no coincidían.
   const r = resumenMes(f, mes, h, tasas);

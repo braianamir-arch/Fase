@@ -139,6 +139,11 @@ export function crearCliente({ url, clave, almacen = globalThis.localStorage, fe
       }),
     actualizar: (tabla, f, cambios) => rest(`${tabla}?${filtro(f)}`, { method: "PATCH", body: cambios, prefer: "return=representation" }),
     borrar: (tabla, f) => rest(`${tabla}?${filtro(f)}`, { method: "DELETE", prefer: "return=minimal" }),
+    // Llama una función del servidor (Edge Function) con la sesión del usuario.
+    funcion: async (nombre, cuerpo = {}) => {
+      const headers = { apikey: clave, Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" };
+      return llamar(`/functions/v1/${nombre}`, { method: "POST", headers, body: JSON.stringify(cuerpo) });
+    },
     tiempoReal: (alCambiar, alEstado) => conectarTiempoReal({ url, clave, token, alCambiar, alEstado }),
   };
 }
