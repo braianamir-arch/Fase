@@ -382,7 +382,7 @@ function caraTarjeta(c, x, t, grande = false) {
     el("span", { className: "tc-abajo" },
       el("small", {}, `${capital(nombreMes(x.mes))} · ${estado}`),
       el("strong", { className: grande ? "grande" : "" }, L.fmtPlata(rt.total)),
-      usado != null ? el("span", { className: "tc-lim" }, el("i", { style: `width:${(usado * 100).toFixed(1)}%` })) : null,
+      usado != null ? el("span", { className: "tc-lim" }, el("i", { style: { width: `${(usado * 100).toFixed(1)}%` } })) : null,
       grande && usado != null ? el("small", {}, `Disponible ${L.fmtPlata(rt.disponible)} de ${L.fmtPlata(t.limite)}`) : null),
   ];
 }

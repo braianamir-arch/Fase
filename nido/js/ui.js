@@ -8,7 +8,7 @@ export function el(tag, props = {}, ...hijos) {
   for (const [k, v] of Object.entries(props || {})) {
     if (v == null || v === false) continue;
     if (k === "dataset") Object.assign(n.dataset, v);
-    else if (k === "style") Object.assign(n.style, v);
+    else if (k === "style") typeof v === "string" ? (n.style.cssText = v) : Object.assign(n.style, v);
     else if (k.startsWith("aria") || k === "role") n.setAttribute(k.replace(/^aria([A-Z])/, (_, c) => `aria-${c.toLowerCase()}`), v);
     else n[k] = v;
   }
