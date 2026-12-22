@@ -725,3 +725,40 @@ input, select, textarea { border-radius: 18px; }
 .hoja { border-radius: 32px 32px 0 0; }
 .plata-hero, .cuentas-hero, .aviso-menu { border-radius: var(--radio); }
 .tc { border-radius: 22px; }
+
+/* ---------- Plata: Lo que viene ---------- */
+.c-lima { --mc: #D7EE6E; } .c-rosa { --mc: #F3AEE2; } .c-lavanda { --mc: #B3BBF6; } .c-naranja { --mc: #FFC47E; } .c-azul { --mc: #A8D6F7; }
+.lo-que-viene { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px 16px 16px 18px; border-radius: var(--radio); background: var(--superficie); text-align: left; transition: transform .15s var(--suave); }
+.lo-que-viene:active { transform: scale(.98); }
+.lqv-txt { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.lqv-txt strong { font-size: 17px; font-weight: 750; }
+.lqv-txt small { font-size: 12.5px; color: var(--texto-2); }
+.lqv-meses { display: flex; gap: 6px; }
+.lqv-mes { display: grid; justify-items: center; min-width: 48px; padding: 6px 7px; border-radius: 14px; background: var(--mc); color: #1B1B1F; }
+.lqv-mes small { font-size: 11px; font-weight: 600; opacity: .7; }
+.lqv-mes b { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.meses-cab h2 { font-size: 24px; font-weight: 750; letter-spacing: -.02em; }
+.meses-cab p { color: var(--texto-2); font-size: 14px; margin-top: 2px; }
+.meses-fichas { display: grid; }
+.mes-ficha { position: relative; border-radius: 28px; background: var(--mc); color: #1B1B1F; box-shadow: 0 -6px 18px rgba(0, 0, 0, .06); }
+.mes-ficha + .mes-ficha { margin-top: -22px; }
+.mes-ficha summary { list-style: none; display: grid; gap: 6px; padding: 20px 22px 36px; cursor: pointer; }
+.mes-ficha summary::-webkit-details-marker { display: none; }
+.mes-ficha:last-child summary { padding-bottom: 22px; }
+.mf-arriba { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 16px; font-weight: 600; }
+.mf-arriba strong { font-size: 24px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.mf-det { font-size: 13.5px; line-height: 1.45; opacity: .78; }
+.mf-sobra { font-size: 14.5px; font-weight: 750; color: #1F5A2E; }
+.mf-sobra.mal { color: #9C2B14; }
+.mf-ver { font-size: 13px; font-weight: 600; opacity: .6; }
+.mf-ver::after { content: " ⌄"; }
+.mes-ficha[open] .mf-ver::after { content: " ⌃"; }
+.mes-detalle { list-style: none; margin: -24px 0 0; padding: 4px 22px 40px; display: grid; gap: 6px; }
+.mes-ficha:last-child .mes-detalle { padding-bottom: 22px; }
+.mes-ficha[open] summary { padding-bottom: 28px; }
+.mes-detalle li { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.mes-detalle li strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mes-detalle .md-titulo { display: block; margin-top: 8px; font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: .04em; opacity: .6; }
+.toques-tabs { margin-bottom: 2px; }
+.toque-escribir { background: var(--acento-suave); color: var(--acento); }
+.toque > span:last-child { text-align: center; line-height: 1.2; }
