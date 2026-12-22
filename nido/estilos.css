@@ -1,76 +1,76 @@
-/* NIDO · cálido, simple y nativo. Claro y oscuro. */
+/* NIDO · estilo iPhone: claro y oscuro, simple y nativo. */
 :root {
-  --fondo: #F6F1EA;
+  --fondo: #F2F2F7;
   --superficie: #FFFFFF;
-  --superficie-2: #F2EBE2;
-  --texto: #2B2320;
-  --texto-2: #7A6E66;
-  --texto-3: #A79C93;
-  --borde: rgba(43, 35, 32, .08);
-  --acento: #E2725B;
+  --superficie-2: #EFEFF4;
+  --texto: #1C1C1E;
+  --texto-2: #6C6C70;
+  --texto-3: #AEAEB2;
+  --borde: rgba(60, 60, 67, .12);
+  --acento: #007AFF;
   --acento-texto: #FFFFFF;
-  --acento-suave: #FBE4DC;
-  --verde: #2F9E66;
-  --verde-suave: #DDF3E6;
-  --amarillo: #D98E1F;
-  --amarillo-suave: #FCEFD6;
-  --rojo: #D9534F;
-  --rojo-suave: #FBE1E0;
-  --sombra: 0 1px 2px rgba(60, 40, 30, .05), 0 8px 24px rgba(60, 40, 30, .06);
-  --radio: 22px;
-  --barra: rgba(255, 252, 248, .82);
-  --toast-fondo: #2B2320;
-  --toast-texto: #FBF5F0;
+  --acento-suave: #E4EFFF;
+  --verde: #248A3D;
+  --verde-suave: #E2F6E7;
+  --amarillo: #C26A00;
+  --amarillo-suave: #FFF1DC;
+  --rojo: #FF3B30;
+  --rojo-suave: #FFE5E3;
+  --sombra: 0 1px 2px rgba(0, 0, 0, .04);
+  --barra: rgba(249, 249, 249, .92);
+  --toast-fondo: #1C1C1E;
+  --toast-texto: #F2F2F7;
+  --radio: 18px;
   --suave: cubic-bezier(.2, .8, .2, 1);
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-tema="claro"]) {
-    --fondo: #15110F;
-    --superficie: #211B18;
-    --superficie-2: #2B2420;
-    --texto: #F5EDE7;
-    --texto-2: #ADA096;
-    --texto-3: #7E7269;
-    --borde: rgba(255, 240, 230, .08);
-    --acento: #F08A72;
-    --acento-texto: #2A130D;
-    --acento-suave: #3D2620;
-    --verde: #5CCB8F;
-    --verde-suave: #1C3326;
-    --amarillo: #F0B451;
-    --amarillo-suave: #3A2E19;
-    --rojo: #F07F7B;
-    --rojo-suave: #3E2120;
-    --sombra: 0 1px 2px rgba(0, 0, 0, .3);
-    --barra: rgba(28, 23, 20, .82);
-    --toast-fondo: #F5EDE7;
-    --toast-texto: #2A1E19;
+    --fondo: #000000;
+    --superficie: #1C1C1E;
+    --superficie-2: #2C2C2E;
+    --texto: #FFFFFF;
+    --texto-2: #98989F;
+    --texto-3: #636366;
+    --borde: rgba(255, 255, 255, .1);
+    --acento: #0A84FF;
+    --acento-texto: #FFFFFF;
+    --acento-suave: #0B2A4A;
+    --verde: #30D158;
+    --verde-suave: #0F2E19;
+    --amarillo: #FF9F0A;
+    --amarillo-suave: #33240A;
+    --rojo: #FF453A;
+    --rojo-suave: #3A1412;
+    --sombra: none;
+    --barra: rgba(22, 22, 24, .9);
+    --toast-fondo: #F2F2F7;
+    --toast-texto: #1C1C1E;
     color-scheme: dark;
   }
 }
 :root[data-tema="oscuro"] {
-  --fondo: #15110F;
-  --superficie: #211B18;
-  --superficie-2: #2B2420;
-  --texto: #F5EDE7;
-  --texto-2: #ADA096;
-  --texto-3: #7E7269;
-  --borde: rgba(255, 240, 230, .08);
-  --acento: #F08A72;
-  --acento-texto: #2A130D;
-  --acento-suave: #3D2620;
-  --verde: #5CCB8F;
-  --verde-suave: #1C3326;
-  --amarillo: #F0B451;
-  --amarillo-suave: #3A2E19;
-  --rojo: #F07F7B;
-  --rojo-suave: #3E2120;
-  --sombra: 0 1px 2px rgba(0, 0, 0, .3);
-  --barra: rgba(28, 23, 20, .82);
-  --toast-fondo: #F5EDE7;
-  --toast-texto: #2A1E19;
+  --fondo: #000000;
+  --superficie: #1C1C1E;
+  --superficie-2: #2C2C2E;
+  --texto: #FFFFFF;
+  --texto-2: #98989F;
+  --texto-3: #636366;
+  --borde: rgba(255, 255, 255, .1);
+  --acento: #0A84FF;
+  --acento-texto: #FFFFFF;
+  --acento-suave: #0B2A4A;
+  --verde: #30D158;
+  --verde-suave: #0F2E19;
+  --amarillo: #FF9F0A;
+  --amarillo-suave: #33240A;
+  --rojo: #FF453A;
+  --rojo-suave: #3A1412;
+  --sombra: none;
+  --barra: rgba(22, 22, 24, .9);
+  --toast-fondo: #F2F2F7;
+  --toast-texto: #1C1C1E;
   color-scheme: dark;
 }
 
@@ -125,7 +125,7 @@ textarea { resize: vertical; min-height: 84px; }
   animation: subir .5s var(--suave);
 }
 .login-marca { text-align: center; }
-.login-marca img { border-radius: 24px; box-shadow: 0 12px 30px rgba(226, 114, 91, .3); }
+.login-marca img { border-radius: 24px; box-shadow: 0 10px 28px rgba(0, 0, 0, .12); }
 .login-marca h1 { font-size: 34px; letter-spacing: -.02em; margin-top: 14px; }
 .login-marca p { color: var(--texto-2); margin-top: 4px; }
 .login-form { display: grid; gap: 14px; }
@@ -427,7 +427,7 @@ button.fila:active { background: var(--superficie-2); }
   overflow-y: auto; overscroll-behavior: contain;
   animation: hojaSube .38s var(--suave);
 }
-.hoja::backdrop { background: rgba(20, 12, 8, .38); animation: aparecer .3s; }
+.hoja::backdrop { background: rgba(0, 0, 0, .35); animation: aparecer .3s; }
 @keyframes hojaSube { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes aparecer { from { opacity: 0; } }
 @media (min-width: 700px) { .hoja { margin: auto; border-radius: 28px; } }
