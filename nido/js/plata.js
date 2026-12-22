@@ -10,7 +10,8 @@ import {
   CATEGORIAS_GASTO, aPesos, cuotaPrestamo, estadoFijo, estadoVariable, finanzasVacias, fijosDelMes, mesDe, mesesEntre, montoDelMes,
   normalizarFinanzas, nuevoIdF, prestamosDelMes, primerMesPago, proyeccion, resumenMes, resumenTarjeta, sumarMeses, suscripcionesDelMes, variablesDelMes,
 } from "./finanzas.js";
-import { aplicarBandeja, confirmarLlegado, descartarLlegado, limpiarVencimientos, marcarPaso, marcarVencimiento, porVencerOrdenado } from "./bandeja.js";
+import { ultimosMeses, vistaGraficos } from "./graficos.js";
+import { aplicarBandeja, categoriaDe, confirmarLlegado, descartarLlegado, limpiarVencimientos, marcarPaso, marcarVencimiento, porVencerOrdenado } from "./bandeja.js";
 
 const PERFILES = ["finanzas", "completo"]; // el de "Todo en uno": solo finanzas o completo
 const p = { fila: null, llave: null, datos: null, cargando: false, error: "", buscado: false, capas: [], segTarjeta: "mes", escucha: false, c: null, mesAbierto: null, bandeja: "nada" };
@@ -338,6 +339,7 @@ function pantallaResumen(c) {
     const capa = p.capas.at(-1);
     const vista = capa.tipo === "meses" ? capaMeses(c, x)
       : capa.tipo === "plan" ? capaPlan(c, x)
+      : capa.tipo === "graficos" ? capaGraficos(c, x)
       : capa.tipo === "tarjeta" ? capaTarjeta(c, x, capa.id)
       : capa.tipo === "lista" ? capaLista(c, x, capa.filtro)
       : capa.tipo === "compra" ? capaCompra(c, x, capa.id)
@@ -407,7 +409,7 @@ function inicio(c, x) {
     el("span", { className: "chev" }, "›"));
   viene.addEventListener("click", () => abrirCapa(c, { tipo: "meses" }));
 
-  return [principal, llegaronSolos(c, x), porVencer(c, x), anotar, viene, botonPlan(c), tarjetas, fichas, lista, pie];
+  return [principal, llegaronSolos(c, x), porVencer(c, x), anotar, viene, botonGraficos(c, x), botonPlan(c), tarjetas, fichas, lista, pie];
 }
 
 // ---- Llegaron solos: gastos de los mails para sumar con un toque ----
@@ -417,7 +419,7 @@ function llegaronSolos(c, x) {
   if (!lista.length) return null;
   const fila = (l) => el("div", { className: "llego" },
     el("span", { className: "fila-emoji" }, catDe(categoriaMail(l)).icono),
-    el("span", { className: "fila-txt" }, el("strong", {}, l.empresa), el("small", {}, `${l.concepto ? `${l.concepto.replace(/^Compra con tarjeta:\s*/i, "")} · ` : ""}${l.fecha ? c.L.cuandoTexto(l.fecha, x.h) : "Sin fecha"}`)),
+    el("span", { className: "fila-txt" }, el("strong", {}, l.empresa), el("small", {}, `${l.concepto ? `${l.concepto.replace(/^Compra con tarjeta:\s*/i, "").replace(/^Pago por Mercado Pago$/i, "Con Mercado Pago")} · ` : ""}${l.fecha ? c.L.cuandoTexto(l.fecha, x.h) : "Sin fecha"}`)),
     el("strong", { className: "monto" }, fmtM(c, l.monto, l.moneda, x.tasas)),
     el("span", { className: "llego-acc" },
       boton("No", () => guardar(c, (d) => descartarLlegado(d, l.id), "Listo, no se suma"), "btn-mini"),
@@ -427,7 +429,7 @@ function llegaronSolos(c, x) {
     lista.length > 6 ? el("p", { className: "nota" }, `Y ${lista.length - 6} más abajo de estos.`) : null,
     lista.length > 1 ? boton("Sumar todos", () => guardar(c, (d) => lista.reduce((acc, l) => confirmarLlegado(acc, l.id, x.h), d), "Sumados"), "btn btn-suave ancho") : null);
 }
-const categoriaMail = (l) => (/movistar|claro/i.test(l.empresa) ? "servicios" : /google play/i.test(l.empresa) ? "suscripciones" : "otros");
+const categoriaMail = (l) => categoriaDe(`${l.empresa} ${l.concepto || ""}`);
 
 // ---- Por vencer: facturas y resúmenes que llegaron (o del plan) ----
 function porVencer(c, x) {
@@ -447,6 +449,23 @@ function porVencer(c, x) {
       boton("Pagada", () => guardar(c, (d) => marcarVencimiento(d, v.id, true, x.h), `${v.empresa}: pagada`), "btn-mini"));
   };
   return tarjeta("Por vencer", { sub: "Lo que te llegó por mail para pagar" }, el("div", { className: "lista" }, ...lista.slice(0, 5).map(fila)));
+}
+
+// ---- Gráficos ----
+function botonGraficos(c, x) {
+  const { el } = c;
+  const meses = ultimosMeses(x.f, x.mes, x.h, x.tasas);
+  if (!meses.some((m) => m.gastos)) return null;
+  const max = Math.max(1, ...meses.map((m) => m.gastos));
+  const b = el("button", { type: "button", className: "lo-que-viene graf-btn" },
+    el("span", { className: "lqv-txt" }, el("strong", {}, "Gráficos"), el("small", {}, "En qué se va y mes a mes")),
+    el("span", { className: "mini-barras" }, ...meses.map((m, i) => el("i", { className: i === meses.length - 1 ? "actual" : "", style: { height: `${Math.max(8, (m.gastos / max) * 100)}%` } }))),
+    el("span", { className: "chev" }, "›"));
+  b.addEventListener("click", () => abrirCapa(c, { tipo: "graficos" }));
+  return b;
+}
+function capaGraficos(c, x) {
+  return [barraVolver(c, "Plata"), c.el("div", { className: "meses-cab" }, c.el("h2", {}, "Gráficos"), c.el("p", {}, "Tus gastos, de un vistazo.")), ...vistaGraficos(c, x)];
 }
 
 // ---- Plan de pagos ----
@@ -475,7 +494,7 @@ function capaPlan(c, x) {
       el("span", { className: "fila-txt" },
         el("strong", {}, `${numerado ? `${i + 1}. ` : ""}${s.que}`),
         s.cuando || s.nota ? el("small", {}, [s.cuando, s.nota].filter(Boolean).join(" · ")) : null),
-      el("strong", { className: "monto" }, s.monto ? fmt(s.monto) : "$0"));
+      el("strong", { className: "monto" }, fmt(s.monto || 0)));
   };
   return [
     barraVolver(c, "Plata"),

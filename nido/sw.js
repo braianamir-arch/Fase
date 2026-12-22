@@ -1,10 +1,10 @@
 // Service worker de NIDO: guarda solo los archivos de la app para que abra sin internet.
 // Nunca guarda datos de Supabase.
-const VERSION = "nido-v13";
+const VERSION = "nido-v14";
 const ARCHIVOS = [
   "./", "index.html", "estilos.css", "manifest.webmanifest",
   "js/app.js", "js/config.js", "js/logica.js", "js/supabase.js", "js/ui.js",
-  "js/gym.js", "js/plata.js", "js/finanzas.js", "js/seguridad.js", "js/avisos.js", "js/bandeja.js",
+  "js/gym.js", "js/plata.js", "js/finanzas.js", "js/seguridad.js", "js/avisos.js", "js/bandeja.js", "js/graficos.js",
   "iconos/icono-192.png", "iconos/icono-512.png", "iconos/apple-touch-icon.png", "iconos/favicon-32.png", "iconos/insignia-96.png",
 ];
 
