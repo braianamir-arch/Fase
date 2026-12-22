@@ -1,6 +1,6 @@
 // Service worker de NIDO: guarda solo los archivos de la app para que abra sin internet.
 // Nunca guarda datos de Supabase.
-const VERSION = "nido-v8";
+const VERSION = "nido-v9";
 const ARCHIVOS = [
   "./", "index.html", "estilos.css", "manifest.webmanifest",
   "js/app.js", "js/config.js", "js/logica.js", "js/supabase.js", "js/ui.js",
@@ -23,7 +23,8 @@ self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   // Red primero (así llegan las actualizaciones), caché si no hay conexión.
   e.respondWith(
-    fetch(e.request)
+    // no-cache: siempre pregunta al servidor si hay versión nueva (si no cambió, no baja nada).
+    fetch(e.request, { cache: "no-cache" })
       .then((r) => {
         if (r.ok) {
           const copia = r.clone();
