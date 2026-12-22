@@ -6,10 +6,13 @@
 // agrega o se quita UN movimiento en la copia descifrada y se vuelve a cifrar con la misma
 // llave. Si otro celular guardó antes (versión distinta), se vuelve a bajar y se reaplica.
 import { abrir, abrirConLlave, cifrar, crearLlave, esBoveda, validarPin } from "./seguridad.js";
-import { CATEGORIAS_GASTO, finanzasVacias, normalizarFinanzas, nuevoIdF, resumenMes, resumenTarjeta } from "./finanzas.js";
+import {
+  CATEGORIAS_GASTO, aPesos, cuotaPrestamo, estadoFijo, estadoVariable, finanzasVacias, fijosDelMes, mesDe, mesesEntre, montoDelMes,
+  normalizarFinanzas, nuevoIdF, prestamosDelMes, primerMesPago, resumenMes, resumenTarjeta, sumarMeses, suscripcionesDelMes, variablesDelMes,
+} from "./finanzas.js";
 
 const PERFILES = ["finanzas", "completo"]; // el de "Todo en uno": solo finanzas o completo
-const p = { fila: null, llave: null, datos: null, cargando: false, error: "", buscado: false, mes: null };
+const p = { fila: null, llave: null, datos: null, cargando: false, error: "", buscado: false, capas: [], segTarjeta: "mes", escucha: false, c: null };
 
 // ---------- Lógica pura (se prueba sin DOM) ----------
 export function elegirFila(filas = []) {
@@ -224,65 +227,360 @@ function pantallaCrear(c) {
 
 const mesActual = (h) => h.slice(0, 7);
 const nombreMes = (mes) => new Date(`${mes}-15T12:00:00`).toLocaleDateString("es-AR", { month: "long" });
+const capital = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const COLORES = ["lavanda", "rosa", "lima", "naranja", "azul"];
+const CAT = Object.fromEntries(CATEGORIAS_GASTO.map((x) => [x.id, x]));
+const catDe = (id) => CAT[id] || CAT.otros;
+const OPC_CATEGORIA = CATEGORIAS_GASTO.filter((x) => !["suscripciones", "prestamos"].includes(x.id)).map((x) => [x.id, `${x.icono} ${x.nombre}`]);
+const MONEDAS = [["ARS", "Pesos"], ["USD", "Dólares"], ["EUR", "Euros"]];
 
-function pantallaResumen(c) {
-  const { el, boton, tarjeta, vacio, L } = c;
-  const h = c.hoy();
-  const f = normalizarFinanzas(p.datos.finanzas || {});
-  const mes = mesActual(h);
-  const r = resumenMes(f, mes, h);
-  const plata = L.fmtPlata;
-
-  const principal = el("section", { className: "plata-principal" },
-    el("small", {}, f.sueldo.monto ? `Te queda para gastar en ${nombreMes(mes)}` : `Gastado en ${nombreMes(mes)}`),
-    el("strong", { className: r.puedeGastar < 0 && f.sueldo.monto ? "negativo" : "" }, plata(f.sueldo.monto ? r.puedeGastar : r.gastos)),
-    el("div", { className: "plata-fila" },
-      f.sueldo.monto ? el("span", {}, el("small", {}, "Ingresos"), el("b", {}, plata(r.ingresos))) : null,
-      el("span", {}, el("small", {}, "Gastos del mes"), el("b", {}, plata(r.gastos))),
-      el("span", {}, el("small", {}, "Falta pagar"), el("b", {}, plata(r.porPagar)))),
-    boton([c.icono("mas", "ico"), "Anotar gasto"], () => anotarGasto(c, f), "btn btn-grande ancho"));
-
-  const tarjetas = f.tarjetas.length ? tarjeta("Tarjetas", { sub: "Lo que vence este mes" },
-    el("div", { className: "lista" }, ...f.tarjetas.map((t) => {
-      const rt = resumenTarjeta(f, t.id, mes, h);
-      const estado = { pagado: "✓ Pagada", "sin-consumos": "Sin consumos", vencido: "Vencida", parcial: "Pagada en parte", pendiente: `Vence ${L.cuandoTexto(rt.vence, h).toLowerCase()}` }[rt.estado];
-      return el("div", { className: `fila tarjeta-credito color-${t.color}` },
-        el("span", { className: "fila-emoji" }, "💳"),
-        el("div", { className: "fila-txt" }, el("strong", {}, t.nombre),
-          el("small", {}, [estado, rt.disponible != null ? `disponible ${plata(rt.disponible)}` : ""].filter(Boolean).join(" · "))),
-        el("strong", { className: "monto" }, plata(rt.debe || rt.total)));
-    }))) : null;
-
-  const movs = movimientosDelMes(f, mes);
-  const cat = Object.fromEntries(CATEGORIAS_GASTO.map((x) => [x.id, x]));
-  const lista = tarjeta(`Movimientos de ${nombreMes(mes)}`, {},
-    movs.length ? el("div", { className: "lista" }, ...movs.slice(0, 15).map((m) => {
-      const b = el("button", { type: "button", className: "fila" },
-        el("span", { className: "fila-emoji" }, cat[m.categoria]?.icono || "✨"),
-        el("span", { className: "fila-txt" }, el("strong", {}, m.concepto), el("small", {}, `${L.cuandoTexto(m.fecha, h)} · ${m.medio}`)),
-        el("strong", { className: "monto" }, plata(m.monto)));
-      b.addEventListener("click", () => verMovimiento(c, m));
-      return b;
-    })) : vacio("Todavía no anotaste gastos este mes.", "🧾"));
-
-  const pie = el("div", { className: "plata-pie" },
-    el("a", { className: "btn btn-suave", href: "../", rel: "noopener" }, "Sueldo, fijos y tarjetas en Todo en uno"),
-    boton([c.icono("candado", "ico ico-chico"), "Cerrar"], async () => { await borrarLlave(claveLlave(c)); cerrar(); c.render(); }, "btn-mini"));
-
-  return [principal, tarjetas, lista, pie];
+// ---------- Capas: Plata → tarjeta o lista → detalle ----------
+// p.capas: [] es el inicio. Cada capa: { tipo: "tarjeta" | "lista" | "compra" | "gasto", id | filtro }.
+// Se usa el historial del navegador para que el botón Atrás del celular vuelva una capa.
+function abrirCapa(c, capa) {
+  p.capas.push(capa);
+  try { history.pushState({ plata: p.capas.length }, ""); } catch { /* sin historial */ }
+  c.vibrar(6);
+  scrollTo({ top: 0 });
+  c.render();
+}
+function volver(c) {
+  if (!p.capas.length) return;
+  if (history.state?.plata) return history.back();
+  p.capas.pop();
+  scrollTo({ top: 0 });
+  c.render();
+}
+function escucharAtras(c) {
+  p.c = c;
+  if (p.escucha) return;
+  p.escucha = true;
+  addEventListener("popstate", () => {
+    if (!p.capas.length) return;
+    p.capas.pop();
+    scrollTo({ top: 0 });
+    p.c.render();
+  });
+}
+// Tocar la pestaña Plata estando adentro vuelve al inicio (como en el iPhone).
+export function plataRaiz() {
+  const n = p.capas.length;
+  if (!n) return false;
+  p.capas = [];
+  if (history.state?.plata) try { history.go(-n); } catch { /* nada */ }
+  return true;
 }
 
-async function anotarGasto(c, f) {
+// Cambia la copia sin normalizar nada más: fn recibe finanzas (crudo) y lo modifica.
+function cambiar(c, fn, mensaje) {
+  return guardar(c, (datos) => {
+    const copia = structuredClone(datos);
+    const f = copia.finanzas && typeof copia.finanzas === "object" ? copia.finanzas : (copia.finanzas = finanzasVacias());
+    for (const k of ["gastos", "compras", "tarjetas"]) if (!Array.isArray(f[k])) f[k] = [];
+    if (!f.pagosTarjeta || typeof f.pagosTarjeta !== "object") f.pagosTarjeta = {};
+    fn(f);
+    return copia;
+  }, mensaje);
+}
+export function reemplazar(lista, id, cambios) {
+  return lista.map((x) => (x.id === id ? { ...x, ...cambios } : x));
+}
+
+function contexto(c) {
+  const h = c.hoy();
+  const tasas = p.datos.config?.cotizacion?.tasas || {};
+  return { h, mes: mesActual(h), tasas, f: normalizarFinanzas(p.datos.finanzas || {}) };
+}
+// Monto en su moneda; si no es en pesos, también su equivalente.
+function fmtM(c, monto, moneda = "ARS", tasas = {}) {
+  if (moneda === "ARS") return c.L.fmtPlata(monto);
+  const pesos = aPesos(monto, moneda, tasas);
+  return `${moneda} ${monto.toLocaleString("es-AR", { maximumFractionDigits: 2 })}${pesos ? ` · ${c.L.fmtPlata(pesos)}` : ""}`;
+}
+
+function barraVolver(c, texto) {
+  const { el, boton } = c;
+  return el("div", { className: "plata-volver" }, boton(["‹ ", texto], () => volver(c), "btn-volver"));
+}
+
+function pantallaResumen(c) {
+  escucharAtras(c);
+  const x = contexto(c);
+  // Si lo que estaba abierto ya no existe (se borró en otro celular), se vuelve atrás.
+  while (p.capas.length) {
+    const capa = p.capas.at(-1);
+    const vista = capa.tipo === "tarjeta" ? capaTarjeta(c, x, capa.id)
+      : capa.tipo === "lista" ? capaLista(c, x, capa.filtro)
+      : capa.tipo === "compra" ? capaCompra(c, x, capa.id)
+      : capaGasto(c, x, capa.id);
+    if (vista) return [c.el("div", { className: "capa" }, ...vista.filter(Boolean))];
+    p.capas.pop();
+  }
+  return inicio(c, x);
+}
+
+function inicio(c, x) {
+  const { el, boton, tarjeta, vacio, L } = c;
+  const { f, mes, h, tasas } = x;
+  // Mismas cotizaciones que usa Todo en uno (guardadas en la bóveda): sin ellas los gastos
+  // en dólares no se sumaban y los totales no coincidían.
+  const r = resumenMes(f, mes, h, tasas);
+  const conIngresos = r.ingresos > 0;
+  const plata = L.fmtPlata;
+
+  const principal = el("section", { className: "plata-hero" },
+    el("small", {}, conIngresos ? `Te queda para gastar en ${nombreMes(mes)}` : `Gastado en ${nombreMes(mes)}`),
+    el("strong", { className: r.puedeGastar < 0 && conIngresos ? "negativo" : "" }, plata(conIngresos ? r.puedeGastar : r.gastos)),
+    el("div", { className: "plata-fila" },
+      conIngresos ? el("span", {}, el("small", {}, "Ingresos"), el("b", {}, plata(r.ingresos))) : null,
+      el("span", {}, el("small", {}, "Gastos"), el("b", {}, plata(r.gastos))),
+      el("span", {}, el("small", {}, "Por pagar"), el("b", {}, plata(r.porPagar)))));
+  const anotar = boton([c.icono("mas", "ico"), "Anotar gasto"], () => anotarGasto(c, f), "btn btn-grande ancho");
+
+  const tarjetas = f.tarjetas.length ? tarjeta("Tarjetas", { sub: "Tocá una para ver sus cuotas" },
+    el("div", { className: "carrusel" }, ...f.tarjetas.map((t) => {
+      const b = el("button", { type: "button", className: "tc" }, ...caraTarjeta(c, x, t));
+      b.addEventListener("click", () => abrirCapa(c, { tipo: "tarjeta", id: t.id }));
+      return b;
+    }))) : null;
+
+  const sinPagar = (lista) => lista.filter((g) => !["pagado", "cobrada"].includes(estadoFijo(g, mes, h).estado)).length;
+  const fijos = fijosDelMes(f, mes);
+  const prestamos = prestamosDelMes(f, mes);
+  const ficha = (filtro, titulo, color, monto, det) => {
+    const b = el("button", { type: "button", className: "ficha-plata" },
+      el("small", {}, el("i", { className: `punto-plata p-${color}` }), titulo), el("b", {}, plata(monto)), el("small", {}, det));
+    b.addEventListener("click", () => abrirCapa(c, { tipo: "lista", filtro }));
+    return b;
+  };
+  const fichas = el("div", { className: "fichas-plata" },
+    ficha("fijo", "Fijos", "verde", r.fijos.total, r.fijos.cantidad ? (sinPagar(fijos) ? `${sinPagar(fijos)} sin pagar` : "Todo pagado") : "Ninguno"),
+    ficha("suscripcion", "Suscripciones", "naranja", r.suscripciones.total, `${r.suscripciones.cantidad} activa${r.suscripciones.cantidad === 1 ? "" : "s"}`),
+    r.prestamos.cantidad ? ficha("prestamo", "Préstamos", "azul", r.prestamos.total, sinPagar(prestamos) ? `${sinPagar(prestamos)} sin pagar` : "Al día") : null,
+    ficha("variable", "Variables", "rosa", r.variables.total, `${r.variables.cantidad} gasto${r.variables.cantidad === 1 ? "" : "s"}`));
+
+  const movs = movimientosDelMes(f, mes);
+  const lista = tarjeta("Últimos gastos", {},
+    movs.length ? el("div", { className: "lista" }, ...movs.slice(0, 8).map((m) => filaMov(c, x, m))) : vacio("Todavía no anotaste gastos este mes.", "🧾"));
+
+  const pie = el("div", { className: "plata-pie" },
+    el("a", { className: "btn btn-suave", href: "../", rel: "noopener" }, "Sueldo y ajustes en Todo en uno"),
+    boton([c.icono("candado", "ico ico-chico"), "Cerrar"], async () => { await borrarLlave(claveLlave(c)); cerrar(); c.render(); }, "btn-mini"));
+
+  return [principal, anotar, tarjetas, fichas, lista, pie];
+}
+
+function caraTarjeta(c, x, t, grande = false) {
+  const { el, L } = c;
+  const rt = resumenTarjeta(x.f, t.id, x.mes, x.h, x.tasas);
+  const estado = { pagado: "✓ Pagada", "sin-consumos": "Sin cuotas", vencido: `Venció · debés ${L.fmtPlata(rt.debe)}`, parcial: `Faltan ${L.fmtPlata(rt.debe)}`, pendiente: `Vence el ${Number(rt.vence.slice(8))}` }[rt.estado];
+  const usado = t.limite ? Math.min(1, rt.deuda / t.limite) : null;
+  const color = COLORES.includes(t.color) ? t.color : "lavanda";
+  return [
+    el("span", { className: `tc-fondo tc-${color}` }),
+    el("span", { className: "tc-n" }, el("b", {}, t.nombre), el("i", { className: "tc-chip" })),
+    el("span", { className: "tc-abajo" },
+      el("small", {}, `${capital(nombreMes(x.mes))} · ${estado}`),
+      el("strong", { className: grande ? "grande" : "" }, L.fmtPlata(rt.total)),
+      usado != null ? el("span", { className: "tc-lim" }, el("i", { style: `width:${(usado * 100).toFixed(1)}%` })) : null,
+      grande && usado != null ? el("small", {}, `Disponible ${L.fmtPlata(rt.disponible)} de ${L.fmtPlata(t.limite)}`) : null),
+  ];
+}
+
+function filaMov(c, x, m) {
+  const { el, L } = c;
+  const b = el("button", { type: "button", className: "fila" },
+    el("span", { className: "fila-emoji" }, catDe(m.categoria).icono),
+    el("span", { className: "fila-txt" }, el("strong", {}, m.concepto), el("small", {}, `${L.cuandoTexto(m.fecha, x.h)} · ${m.medio}`)),
+    el("strong", { className: "monto" }, fmtM(c, m.monto, m.moneda, x.tasas)),
+    el("span", { className: "chev" }, "›"));
+  b.addEventListener("click", () => abrirCapa(c, { tipo: m.tarjetaId && !m.tipo ? "compra" : "gasto", id: m.id }));
+  return b;
+}
+
+// ---- Capa: una tarjeta ----
+function capaTarjeta(c, x, id) {
+  const { el, boton, tarjeta, vacio, L } = c;
+  const t = x.f.tarjetas.find((y) => y.id === id);
+  if (!t) return null;
+  const rt = resumenTarjeta(x.f, t.id, x.mes, x.h, x.tasas);
+  const plata = L.fmtPlata;
+  const dato = (etq, v) => el("div", {}, el("small", {}, etq), el("b", {}, plata(v)));
+  const seg = p.segTarjeta === "proximos" ? "proximos" : "mes";
+  const segBoton = (v, txt) => {
+    const b = el("button", { type: "button", className: `segmento${seg === v ? " activo" : ""}` }, txt);
+    b.addEventListener("click", () => { p.segTarjeta = v; c.render({ suave: true }); });
+    return b;
+  };
+  let cuerpo;
+  if (seg === "mes") {
+    cuerpo = rt.cuotas.length ? el("div", { className: "lista" }, ...rt.cuotas.map((q) => {
+      const b = el("button", { type: "button", className: "fila" },
+        el("span", { className: "fila-emoji" }, catDe(q.compra.categoria).icono),
+        el("span", { className: "fila-txt" }, el("strong", {}, q.compra.concepto),
+          el("small", {}, q.numero == null ? `Suscripción · día ${q.compra.dia}` : q.de > 1 ? `Cuota ${q.numero} de ${q.de} · total ${fmtM(c, q.compra.monto, q.compra.moneda, x.tasas)}` : "Un pago")),
+        el("strong", { className: "monto" }, fmtM(c, q.monto, q.compra.moneda, x.tasas)),
+        el("span", { className: "chev" }, "›"));
+      b.addEventListener("click", () => abrirCapa(c, { tipo: q.numero == null ? "gasto" : "compra", id: q.compra.id }));
+      return b;
+    })) : vacio(`No hay cuotas en ${nombreMes(x.mes)}.`, "💳");
+  } else {
+    const meses = Array.from({ length: 6 }, (_, i) => sumarMeses(x.mes, i + 1)).map((m) => ({ m, r: resumenTarjeta(x.f, t.id, m, x.h, x.tasas) }));
+    cuerpo = el("div", { className: "lista" }, ...meses.map(({ m, r: rm }) => el("div", { className: "fila" },
+      el("span", { className: "fila-emoji" }, "🗓️"),
+      el("span", { className: "fila-txt" }, el("strong", {}, `${capital(nombreMes(m))}${m.slice(0, 4) !== x.mes.slice(0, 4) ? ` ${m.slice(0, 4)}` : ""}`),
+        el("small", {}, rm.cuotas.length ? rm.cuotas.map((q) => q.compra.concepto).slice(0, 3).join(", ") + (rm.cuotas.length > 3 ? ` y ${rm.cuotas.length - 3} más` : "") : "Sin cuotas")),
+      el("strong", { className: "monto" }, plata(rm.total)))));
+  }
+  return [
+    barraVolver(c, "Plata"),
+    el("div", { className: "tc tc-grande" }, ...caraTarjeta(c, x, t, true)),
+    el("div", { className: "datos-tc" }, dato("Gastaste este mes", rt.gastadoMes), dato("Pagaste", rt.pagado), dato("Debés este mes", rt.debe), dato("Deuda en cuotas", rt.deuda)),
+    el("div", { className: "acciones-tc" },
+      boton([c.icono("mas", "ico ico-chico"), "Compra"], () => anotarGasto(c, x.f, t.id), "btn-mini"),
+      rt.debe > 0 ? boton("Pagar resumen", () => pagarResumen(c, x, t, rt), "btn-mini") : null,
+      boton("Editar", () => editarTarjeta(c, t), "btn-mini")),
+    tarjeta("", {}, el("div", { className: "segmentado" }, segBoton("mes", "Este mes"), segBoton("proximos", "Próximos meses")), cuerpo),
+  ];
+}
+
+// ---- Capa: lista de fijos, suscripciones, préstamos o variables ----
+const LISTAS = {
+  fijo: { titulo: "Gastos fijos", nuevo: "Agregar fijo" },
+  suscripcion: { titulo: "Suscripciones", nuevo: "Agregar suscripción" },
+  prestamo: { titulo: "Préstamos", nuevo: "Agregar préstamo" },
+  variable: { titulo: "Gastos variables", nuevo: "Anotar gasto" },
+};
+function capaLista(c, x, filtro) {
+  const { el, boton, tarjeta, vacio } = c;
+  const def = LISTAS[filtro];
+  if (!def) return null;
+  const { f, mes, h } = x;
+  const lista = filtro === "fijo" ? fijosDelMes(f, mes) : filtro === "prestamo" ? prestamosDelMes(f, mes)
+    : filtro === "suscripcion" ? suscripcionesDelMes(f, mes, { conTarjeta: true }) : variablesDelMes(f, mes);
+  lista.sort((a, b) => (filtro === "variable" ? b.fecha.localeCompare(a.fecha) : a.dia - b.dia));
+  const total = lista.reduce((s, g) => s + aPesos(montoDelMes(g, mes), g.moneda, x.tasas), 0);
+  const filas = lista.map((g) => {
+    const b = el("button", { type: "button", className: `fila${["pagado", "cobrada"].includes(estadoDe(g, mes, h).estado) ? " hecho" : ""}` },
+      el("span", { className: "fila-emoji" }, catDe(g.categoria).icono),
+      el("span", { className: "fila-txt" }, el("strong", {}, g.concepto), el("small", {}, textoEstado(c, x, g))),
+      el("strong", { className: "monto" }, fmtM(c, montoDelMes(g, mes), g.moneda, x.tasas)),
+      el("span", { className: "chev" }, "›"));
+    b.addEventListener("click", () => abrirCapa(c, { tipo: "gasto", id: g.id }));
+    return b;
+  });
+  return [
+    barraVolver(c, "Plata"),
+    el("section", { className: "plata-hero chico" }, el("small", {}, `${def.titulo} de ${nombreMes(mes)}`), el("strong", {}, c.L.fmtPlata(total))),
+    tarjeta("", {},
+      filas.length ? el("div", { className: "lista" }, ...filas) : vacio("No hay nada cargado acá este mes.", "🧾"),
+      boton([c.icono("mas", "ico ico-chico"), def.nuevo], () => (filtro === "variable" ? anotarGasto(c, f) : editarRepetido(c, x, null, filtro)), "btn btn-suave ancho")),
+  ];
+}
+
+const estadoDe = (g, mes, h) => (g.tipo === "variable" ? estadoVariable(g) : estadoFijo(g, mes, h));
+function textoEstado(c, x, g) {
+  const { f, mes, h } = x;
+  const e = estadoDe(g, mes, h);
+  const dia = e.vence ? Number(e.vence.slice(8)) : null;
+  const tarjeta = g.tarjetaId && f.tarjetas.find((t) => t.id === g.tarjetaId);
+  if (g.tipo === "variable") return `${c.L.cuandoTexto(g.fecha, h)} · ${catDe(g.categoria).nombre}`;
+  if (g.tipo === "suscripcion") return tarjeta ? `En ${tarjeta.nombre} · día ${g.dia}` : e.estado === "cobrada" ? `✓ Cobrada el ${dia}` : `Se cobra el ${dia}`;
+  const q = g.tipo === "prestamo" ? cuotaPrestamo(g, mes) : null;
+  const est = e.estado === "pagado" ? "✓ Pagado" : e.estado === "parcial" ? `Faltan ${c.L.fmtPlata(e.resta)}` : e.estado === "vencido" ? `Venció el ${dia}` : `Vence el ${dia}`;
+  return q ? `Cuota ${q.numero} de ${q.de} · ${est}` : est;
+}
+
+// ---- Capa: detalle de una compra con tarjeta ----
+function capaCompra(c, x, id) {
+  const { el, boton, tarjeta, L } = c;
+  const compra = x.f.compras.find((y) => y.id === id);
+  if (!compra) return null;
+  const t = x.f.tarjetas.find((y) => y.id === compra.tarjetaId);
+  const primer = t ? primerMesPago(compra, t) : mesDe(compra.fecha);
+  const ultimo = sumarMeses(primer, compra.cuotas - 1);
+  const k = mesesEntre(primer, x.mes);
+  const va = Math.min(compra.cuotas, Math.max(0, k + 1));
+  const cuota = compra.monto / compra.cuotas;
+  const quedan = Math.max(0, compra.cuotas - va);
+  const segs = Math.min(compra.cuotas, 24);
+  const prog = compra.cuotas > 1 ? tarjeta("", {},
+    el("b", {}, k < 0 ? `Empieza en ${nombreMes(primer)}` : va >= compra.cuotas && k >= compra.cuotas ? "Ya está pagada" : `Vas por la cuota ${va} de ${compra.cuotas}`),
+    el("div", { className: "cuotas-barra" }, ...Array.from({ length: segs }, (_, i) => {
+      const n = Math.round(((i + 1) / segs) * compra.cuotas);
+      return el("i", { className: n < va ? "ok" : n === va ? "hoy" : "" });
+    })),
+    el("small", { className: "sub" }, quedan ? `Te quedan ${quedan} cuota${quedan === 1 ? "" : "s"}: ${fmtM(c, cuota * quedan, compra.moneda, x.tasas)} · la última en ${nombreMes(ultimo)}` : "No quedan cuotas")) : null;
+  const kv = (k2, v) => (v ? el("div", { className: "kv" }, el("span", {}, k2), el("b", {}, v)) : null);
+  return [
+    barraVolver(c, t?.nombre || "Atrás"),
+    el("div", { className: "detalle-cab" },
+      el("span", { className: "fila-emoji grande" }, catDe(compra.categoria).icono),
+      el("h2", {}, compra.concepto),
+      el("strong", {}, fmtM(c, compra.cuotas > 1 ? cuota : compra.monto, compra.moneda, x.tasas)),
+      el("small", { className: "sub" }, compra.cuotas > 1 ? `por mes · total ${fmtM(c, compra.monto, compra.moneda, x.tasas)}` : "un pago")),
+    prog,
+    tarjeta("", {},
+      kv("Tarjeta", t?.nombre),
+      kv("Compraste", c.L.cuandoTexto(compra.fecha, x.h)),
+      kv(compra.cuotas > 1 ? "Primera cuota" : "Va en el resumen de", capital(nombreMes(primer))),
+      kv("Categoría", catDe(compra.categoria).nombre),
+      kv("Nota", compra.nota)),
+    boton("Editar", () => editarCompra(c, x, compra), "btn btn-grande ancho"),
+    boton("Borrar compra", () => borrarItem(c, compra, "compras"), "btn btn-peligro ancho"),
+  ];
+}
+
+// ---- Capa: detalle de un gasto (variable, fijo, suscripción o préstamo) ----
+function capaGasto(c, x, id) {
+  const { el, boton, tarjeta } = c;
+  const g = x.f.gastos.find((y) => y.id === id);
+  if (!g) return null;
+  const { mes, h, f } = x;
+  const mesG = g.tipo === "variable" ? mesDe(g.fecha) : mes;
+  const e = estadoDe(g, mesG, h);
+  const tarjetaG = g.tarjetaId && f.tarjetas.find((t) => t.id === g.tarjetaId);
+  const q = g.tipo === "prestamo" ? cuotaPrestamo(g, mes) : null;
+  const tipo = { variable: "Gasto", fijo: "Gasto fijo", suscripcion: "Suscripción", prestamo: "Préstamo" }[g.tipo] || "Gasto";
+  const kv = (k, v) => (v ? el("div", { className: "kv" }, el("span", {}, k), el("b", {}, v)) : null);
+  const pagado = ["pagado", "cobrada"].includes(e.estado);
+  const atras = p.capas.length > 1 ? p.capas.at(-2) : null;
+  const atrasTxt = atras?.tipo === "lista" ? LISTAS[atras.filtro].titulo : atras?.tipo === "tarjeta" ? f.tarjetas.find((t) => t.id === atras.id)?.nombre || "Atrás" : "Plata";
+  return [
+    barraVolver(c, atrasTxt),
+    el("div", { className: "detalle-cab" },
+      el("span", { className: "fila-emoji grande" }, catDe(g.categoria).icono),
+      el("h2", {}, g.concepto),
+      el("strong", {}, fmtM(c, montoDelMes(g, mesG), g.moneda, x.tasas)),
+      el("small", { className: "sub" }, g.tipo === "variable" ? "" : "por mes")),
+    tarjeta("", {},
+      kv("Tipo", tipo),
+      kv("Estado", textoEstado(c, x, g)),
+      g.tipo === "variable" ? kv("Día", c.L.cuandoTexto(g.fecha, h)) : kv("Día", `${g.dia} de cada mes`),
+      q ? kv("Cuotas", `${q.numero} de ${q.de} · quedan ${Math.max(0, q.de - q.numero)}`) : null,
+      g.tipo === "suscripcion" ? kv("Se paga con", tarjetaG ? `Crédito · ${tarjetaG.nombre}` : g.medio === "efectivo" ? "Efectivo" : "Débito") : null,
+      kv("Categoría", catDe(g.categoria).nombre),
+      kv("Nota", g.nota)),
+    g.tipo === "fijo" || g.tipo === "prestamo"
+      ? boton(pagado ? "Marcar como no pagado" : `Marcar pagado ${nombreMes(mes)}`, () => marcarPagado(c, g, mes, pagado), pagado ? "btn btn-suave ancho" : "btn btn-grande ancho") : null,
+    boton("Editar", () => (g.tipo === "variable" ? editarVariable(c, x, g) : editarRepetido(c, x, g, g.tipo)), g.tipo === "fijo" || g.tipo === "prestamo" ? "btn btn-suave ancho" : "btn btn-grande ancho"),
+    g.tipo === "suscripcion" && !g.hasta ? boton("Dar de baja", () => darDeBaja(c, x, g), "btn btn-suave ancho") : null,
+    boton("Borrar", () => borrarItem(c, g, "gastos"), "btn btn-peligro ancho"),
+  ];
+}
+
+// ---------- Acciones ----------
+async function anotarGasto(c, f, tarjetaId = null) {
   const medios = [["efectivo", "💵 Efectivo o débito"], ...f.tarjetas.map((t) => [t.id, `💳 ${t.nombre}`])];
   const d = await c.pedirDatos({
-    titulo: "Anotar gasto",
+    titulo: tarjetaId ? "Nueva compra" : "Anotar gasto",
     ok: "Guardar",
     campos: [
       { nombre: "monto", etiqueta: "¿Cuánto?", tipo: "number", requerido: true, placeholder: "$" },
       { nombre: "concepto", etiqueta: "¿En qué?", placeholder: "Ej: Súper", requerido: true },
-      { nombre: "medio", etiqueta: "¿Cómo pagaste?", tipo: "chips", opciones: medios, valor: "efectivo" },
+      { nombre: "medio", etiqueta: "¿Cómo pagaste?", tipo: "chips", opciones: medios, valor: tarjetaId || "efectivo" },
       { nombre: "cuotas", etiqueta: "Cuotas", tipo: "chips", opciones: [1, 3, 6, 12].map((n) => [n, n === 1 ? "1 pago" : `${n} cuotas`]), valor: "1", visibleSi: { campo: "medio", valores: f.tarjetas.map((t) => t.id) } },
-      { nombre: "categoria", etiqueta: "Categoría", tipo: "chips", opciones: CATEGORIAS_GASTO.filter((x) => !["suscripciones", "prestamos"].includes(x.id)).map((x) => [x.id, `${x.icono} ${x.nombre}`]), valor: "comida" },
+      { nombre: "categoria", etiqueta: "Categoría", tipo: "chips", opciones: OPC_CATEGORIA, valor: "comida" },
       { nombre: "fecha", etiqueta: "Día", tipo: "date", valor: c.hoy(), requerido: true },
     ],
   });
@@ -294,15 +592,137 @@ async function anotarGasto(c, f) {
   await guardar(c, (datos) => conMovimiento(datos, mov), `✓ ${mov.concepto}: ${c.L.fmtPlata(mov.monto)}`);
 }
 
-async function verMovimiento(c, m) {
+const numero = (v) => Number(String(v ?? "").replace(",", "."));
+
+async function editarCompra(c, x, compra) {
   const d = await c.pedirDatos({
-    titulo: m.concepto,
-    texto: `${c.L.fmtPlata(m.monto)} · ${m.medio} · ${c.L.cuandoTexto(m.fecha, c.hoy())}`,
-    borrar: true,
-    ok: "",
-    cancelar: "Cerrar",
+    titulo: "Editar compra",
+    campos: [
+      { nombre: "concepto", etiqueta: "Concepto", valor: compra.concepto, requerido: true },
+      { nombre: "monto", etiqueta: "Monto total", tipo: "number", valor: compra.monto, requerido: true },
+      { nombre: "cuotas", etiqueta: "Cuotas", tipo: "number", valor: compra.cuotas, min: 1 },
+      { nombre: "tarjetaId", etiqueta: "Tarjeta", tipo: "select", opciones: x.f.tarjetas.map((t) => [t.id, t.nombre]), valor: compra.tarjetaId },
+      { nombre: "categoria", etiqueta: "Categoría", tipo: "select", opciones: OPC_CATEGORIA, valor: compra.categoria },
+      { nombre: "fecha", etiqueta: "Fecha de compra", tipo: "date", valor: compra.fecha, requerido: true },
+      { nombre: "nota", etiqueta: "Nota", tipo: "textarea", valor: compra.nota || "" },
+    ],
   });
-  if (d?.borrar) await guardar(c, (datos) => sinMovimiento(datos, m.id), "Borrado");
+  if (!d) return;
+  const monto = numero(d.monto);
+  if (!(monto > 0)) return c.toast("Poné un monto", { tipo: "error" });
+  const cambios = { concepto: d.concepto.trim(), monto, cuotas: Math.min(60, Math.max(1, Math.round(numero(d.cuotas) || 1))), tarjetaId: d.tarjetaId, categoria: d.categoria, fecha: d.fecha, nota: (d.nota || "").trim() };
+  await cambiar(c, (f) => { f.compras = reemplazar(f.compras, compra.id, cambios); }, "Compra actualizada");
+}
+
+async function editarVariable(c, x, g) {
+  const d = await c.pedirDatos({
+    titulo: "Editar gasto",
+    campos: [
+      { nombre: "concepto", etiqueta: "Concepto", valor: g.concepto, requerido: true },
+      { nombre: "monto", etiqueta: `Monto (${g.moneda})`, tipo: "number", valor: g.monto, requerido: true },
+      { nombre: "categoria", etiqueta: "Categoría", tipo: "select", opciones: OPC_CATEGORIA, valor: g.categoria },
+      { nombre: "fecha", etiqueta: "Día", tipo: "date", valor: g.fecha, requerido: true },
+      { nombre: "nota", etiqueta: "Nota", tipo: "textarea", valor: g.nota || "" },
+    ],
+  });
+  if (!d) return;
+  const monto = numero(d.monto);
+  if (!(monto > 0)) return c.toast("Poné un monto", { tipo: "error" });
+  await cambiar(c, (f) => { f.gastos = reemplazar(f.gastos, g.id, { concepto: d.concepto.trim(), monto, categoria: d.categoria, fecha: d.fecha, nota: (d.nota || "").trim() }); }, "Gasto actualizado");
+}
+
+// Fijos, suscripciones y préstamos: se crean o editan con lo justo.
+async function editarRepetido(c, x, g, tipo) {
+  const nombre = { fijo: "gasto fijo", suscripcion: "suscripción", prestamo: "préstamo" }[tipo];
+  const q = g && tipo === "prestamo" ? cuotaPrestamo(g, x.mes) : null;
+  const medios = [["debito", "Débito"], ["efectivo", "Efectivo"], ...x.f.tarjetas.map((t) => [`credito:${t.id}`, `Crédito · ${t.nombre}`])];
+  const d = await c.pedirDatos({
+    titulo: g ? `Editar ${nombre}` : `Nuevo ${nombre}`.replace("Nuevo suscripción", "Nueva suscripción"),
+    texto: g ? "" : "Se suma solo todos los meses.",
+    campos: [
+      { nombre: "concepto", etiqueta: "Nombre", valor: g?.concepto || "", requerido: true, placeholder: { fijo: "Alquiler, luz, celular…", suscripcion: "Netflix, Spotify…", prestamo: "Mercado Crédito…" }[tipo] },
+      { nombre: "monto", etiqueta: tipo === "prestamo" ? "Cuota por mes" : "Monto por mes", tipo: "number", valor: g?.monto ?? "", requerido: true },
+      tipo === "suscripcion" ? { nombre: "moneda", etiqueta: "Moneda", tipo: "chips", opciones: MONEDAS, valor: g?.moneda || "ARS" } : null,
+      { nombre: "dia", etiqueta: tipo === "suscripcion" ? "Día que se cobra" : "Día que vence", tipo: "number", valor: g?.dia ?? 10, min: 1 },
+      tipo === "suscripcion" ? { nombre: "medio", etiqueta: "Cómo se paga", tipo: "select", opciones: medios, valor: g?.tarjetaId ? `credito:${g.tarjetaId}` : g?.medio || "debito" } : null,
+      tipo === "prestamo" ? { nombre: "cuotaActual", etiqueta: "¿Qué cuota pagás este mes?", tipo: "number", valor: q?.numero ?? 1, min: 1 } : null,
+      tipo === "prestamo" ? { nombre: "cuotas", etiqueta: "¿Cuántas cuotas son en total?", tipo: "number", valor: g?.cuotas ?? "", min: 1 } : null,
+      { nombre: "nota", etiqueta: "Nota", tipo: "textarea", valor: g?.nota || "" },
+    ].filter(Boolean),
+  });
+  if (!d) return;
+  const monto = numero(d.monto);
+  if (!(monto > 0)) return c.toast("Poné un monto", { tipo: "error" });
+  const base = { concepto: d.concepto.trim(), monto, dia: Math.min(31, Math.max(1, Math.round(numero(d.dia)) || 10)), nota: (d.nota || "").trim() };
+  if (tipo === "suscripcion") {
+    const tarjetaId = String(d.medio || "").startsWith("credito:") ? d.medio.slice(8) : null;
+    Object.assign(base, { moneda: d.moneda || "ARS", tarjetaId, medio: tarjetaId ? "credito" : d.medio === "efectivo" ? "efectivo" : "debito" });
+  }
+  if (tipo === "prestamo") {
+    base.fecha = `${sumarMeses(x.mes, -(Math.max(1, Math.round(numero(d.cuotaActual)) || 1) - 1))}-01`;
+    base.cuotas = numero(d.cuotas) > 0 ? Math.round(numero(d.cuotas)) : null;
+  }
+  if (g) return cambiar(c, (f) => { f.gastos = reemplazar(f.gastos, g.id, base); }, `${base.concepto}: actualizado`);
+  const nuevo = {
+    id: nuevoIdF(), moneda: "ARS", tipo, fecha: tipo === "fijo" ? `${x.mes}-01` : c.hoy(), hasta: null, pagos: {}, montosMes: {},
+    categoria: { fijo: "casa", suscripcion: "suscripciones", prestamo: "prestamos" }[tipo], ...base,
+  };
+  await cambiar(c, (f) => { if (!f.gastos.some((y) => y.id === nuevo.id)) f.gastos.push(nuevo); }, `${nuevo.concepto}: se suma solo cada mes`);
+}
+
+async function marcarPagado(c, g, mes, pagado) {
+  c.vibrar(10);
+  await cambiar(c, (f) => {
+    f.gastos = f.gastos.map((y) => {
+      if (y.id !== g.id) return y;
+      const pagos = { ...(y.pagos || {}) };
+      if (pagado) delete pagos[mes];
+      else pagos[mes] = y.montosMes?.[mes] ?? y.monto;
+      return { ...y, pagos };
+    });
+  }, pagado ? "Marcado como no pagado" : `✓ ${g.concepto}: pagado`);
+}
+
+async function darDeBaja(c, x, g) {
+  const d = await c.pedirDatos({ titulo: `Dar de baja ${g.concepto}`, texto: `Se deja de sumar después de ${nombreMes(x.mes)}.`, ok: "Dar de baja" });
+  if (!d) return;
+  await cambiar(c, (f) => { f.gastos = reemplazar(f.gastos, g.id, { hasta: x.mes }); }, `${g.concepto}: dada de baja`);
+}
+
+async function borrarItem(c, item, lista) {
+  const d = await c.pedirDatos({ titulo: `¿Borrar ${item.concepto}?`, texto: "Se borra también en Todo en uno. No se puede deshacer.", ok: "Borrar" });
+  if (!d) return;
+  const ok = await cambiar(c, (f) => { f[lista] = f[lista].filter((y) => y.id !== item.id); }, "Borrado");
+  if (ok) volver(c);
+}
+
+async function pagarResumen(c, x, t, rt) {
+  const d = await c.pedirDatos({
+    titulo: `Pagar resumen de ${t.nombre}`,
+    campos: [{ nombre: "monto", etiqueta: `En pesos · debés ${c.L.fmtPlata(rt.debe)}`, tipo: "number", valor: rt.debe, requerido: true }],
+  });
+  if (!d) return;
+  const monto = numero(d.monto);
+  if (!(monto > 0)) return c.toast("Poné un monto", { tipo: "error" });
+  const clave = `${t.id}:${x.mes}`;
+  await cambiar(c, (f) => { f.pagosTarjeta[clave] = (Number(f.pagosTarjeta[clave]) || 0) + monto; }, `Pagaste ${c.L.fmtPlata(monto)} de ${t.nombre}`);
+}
+
+async function editarTarjeta(c, t) {
+  const d = await c.pedirDatos({
+    titulo: "Editar tarjeta",
+    campos: [
+      { nombre: "nombre", etiqueta: "Nombre", valor: t.nombre, requerido: true },
+      { nombre: "limite", etiqueta: "Límite en pesos (opcional)", tipo: "number", valor: t.limite ?? "" },
+      { nombre: "cierre", etiqueta: "Día de cierre", tipo: "number", valor: t.cierre, min: 1 },
+      { nombre: "vence", etiqueta: "Día de vencimiento", tipo: "number", valor: t.vence, min: 1 },
+      { nombre: "color", etiqueta: "Color", tipo: "chips", opciones: [["lavanda", "Lavanda"], ["rosa", "Rosa"], ["lima", "Lima"], ["naranja", "Naranja"], ["azul", "Azul"]], valor: t.color || "lavanda" },
+    ],
+  });
+  if (!d) return;
+  const dia = (v, def) => Math.min(31, Math.max(1, Math.round(numero(v)) || def));
+  const cambios = { nombre: d.nombre.trim(), limite: String(d.limite ?? "") === "" ? null : numero(d.limite), cierre: dia(d.cierre, 25), vence: dia(d.vence, 5), color: d.color };
+  await cambiar(c, (f) => { f.tarjetas = reemplazar(f.tarjetas, t.id, cambios); }, "Tarjeta actualizada");
 }
 
 // Si cambia la bóveda en otro celular (tiempo real), se vuelve a bajar.
@@ -312,6 +732,7 @@ export function plataCambio(c) {
 }
 
 export function plataSalir() {
+  p.capas = [];
   p.fila = null;
   p.buscado = false;
   cerrar();

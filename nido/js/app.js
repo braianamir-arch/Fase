@@ -4,7 +4,7 @@ import { crearCliente } from "./supabase.js";
 import * as L from "./logica.js";
 import { $, el, boton, icono, toast, pedirDatos, elegir, deslizarParaCerrar, vibrar } from "./ui.js";
 import { vistaGym, diaQueToca } from "./gym.js";
-import { vistaPlata, plataCambio, plataSalir } from "./plata.js";
+import { vistaPlata, plataCambio, plataSalir, plataRaiz } from "./plata.js";
 
 const db = crearCliente({ url: SUPABASE_URL, clave: SUPABASE_CLAVE });
 
@@ -314,7 +314,10 @@ function armarTabs() {
 }
 
 function irA(vista) {
-  if (estado.vista === vista) return;
+  if (estado.vista === vista) {
+    if (vista === "plata" && plataRaiz()) { scrollTo({ top: 0 }); render(); }
+    return;
+  }
   estado.vista = vista;
   scrollTo({ top: 0 });
   render();
