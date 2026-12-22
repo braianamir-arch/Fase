@@ -117,7 +117,7 @@ export function vistaGym(c) {
 }
 
 function tarjetaNumeros(c) {
-  const { D, estado, el, boton, tarjeta } = c;
+  const { D, estado, el, boton, tarjeta, L } = c;
   const h = c.hoy();
   const yo = estado.yo.id;
   const logs = D("health_logs");
