@@ -1,0 +1,2 @@
+-- NIDO 1.2 (22/12/2026): gym_settings (metas, glucosa, suplementos; solo su dueño) y health_logs kind 'suplemento'.
+-- Migración registrada en Supabase como "nido_gym_ajustes_y_suplementos".

@@ -8,7 +8,7 @@ import { vistaPlata, plataCambio, plataSalir } from "./plata.js";
 
 const db = crearCliente({ url: SUPABASE_URL, clave: SUPABASE_CLAVE });
 
-const TABLAS = ["profiles", "settings", "work_templates", "shifts", "plans", "tasks", "inventory", "meals", "bills", "touches", "gym_sessions", "gym_routines", "gym_sets", "health_logs"];
+const TABLAS = ["profiles", "settings", "work_templates", "shifts", "plans", "tasks", "inventory", "meals", "bills", "touches", "gym_sessions", "gym_routines", "gym_sets", "health_logs", "gym_settings"];
 const TITULOS = { hoy: "Hoy", casa: "Casa", gym: "Gym", plata: "Plata", nosotros: "Nosotros" };
 const EMOJIS_PERFIL = ["🙂", "😎", "🦊", "🐻", "🐱", "🐶", "🌻", "🌙", "⭐", "🍀", "🔥", "🦋"];
 const COLORES = [["#E2725B", "Terracota"], ["#5B8DEF", "Azul"], ["#E86A9E", "Rosa"], ["#3FA672", "Verde"], ["#9B6BDF", "Violeta"], ["#E9A23B", "Mostaza"]];
@@ -165,7 +165,8 @@ function consultas() {
     gym_sessions: `date=gte.${L.sumarDias(h, -400)}&order=date.desc,time.desc`,
     gym_routines: "order=position",
     gym_sets: "order=updated_at.desc&limit=800",
-    health_logs: `date=gte.${L.sumarDias(h, -120)}&order=date,created_at`,
+    health_logs: `date=gte.${L.sumarDias(h, -180)}&order=date,created_at`,
+    gym_settings: "",
   };
 }
 
@@ -1077,7 +1078,7 @@ function ajusteLocal(clave, valor) {
 }
 const ctx = {
   get estado() { return estado; }, D, db, L, hoy, el, boton, icono, toast, pedirDatos, elegir, vibrar,
-  cambiar, recargar, render, tarjeta, vacio, avatar, pildora, botonMas, miPerfil, pareja, tarjetaGym, registrarGym, ajusteLocal,
+  cambiar, recargar, render, tarjeta, vacio, avatar, pildora, botonMas, botonEditar, miPerfil, pareja, tarjetaGym, registrarGym, ajusteLocal,
 };
 
 // Al pasar la medianoche o volver a la app, "hoy" cambia: se repinta cada minuto.

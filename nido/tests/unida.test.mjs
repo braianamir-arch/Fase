@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diaQueToca, ultimaCarga, resumenSets, consejoCarga, totalDelDia } from "../js/gym.js";
+import { diaQueToca, ultimaCarga, resumenSets, consejoCarga, totalDelDia, discos, estadoGlucosa, estadisticaPeso, ajustesDe, serieDeEjercicio } from "../js/gym.js";
 import { elegirFila, conMovimiento, sinMovimiento, nuevoMovimiento, movimientosDelMes } from "../js/plata.js";
 import { crearLlave, cifrar, abrir, abrirConLlave } from "../js/seguridad.js";
 import { normalizarFinanzas } from "../js/finanzas.js";
@@ -88,4 +88,22 @@ test("plata: abre una bóveda de Todo en uno, agrega un gasto y Todo en uno lo v
   nuevos = sinMovimiento(nuevos, compra.id);
   assert.equal(nuevos.finanzas.compras.length, 0);
   assert.equal(nuevos.finanzas.gastos.length, 2);
+});
+
+test("gym: discos, glucosa, peso y ajustes", () => {
+  assert.deepEqual(discos(32.5).discos, [25, 5, 2.5]);
+  const R = { lo: 80, hi: 130, post: 180, low: 70 };
+  assert.equal(estadoGlucosa(65, "ayunas", R).texto, "Baja");
+  assert.equal(estadoGlucosa(100, "ayunas", R).texto, "En rango");
+  assert.equal(estadoGlucosa(85, "pre", R).texto, "Comé antes");
+  assert.equal(estadoGlucosa(200, "despues", R).texto, "Alta");
+  const pts = [{ x: "2026-12-10", y: 92 }, { x: "2026-12-12", y: 91.6 }, { x: "2026-12-18", y: 91 }, { x: "2026-12-20", y: 90.6 }];
+  const st = estadisticaPeso(pts, "2026-12-22");
+  assert.equal(st.ultimo.y, 90.6);
+  assert.equal(Math.round(st.promedio * 10) / 10, 90.8);
+  assert.ok(st.cambio < 0);
+  const aj = ajustesDe([{ user_id: "u", data: { orden: ["glucosa"], glucose: { on: true } } }], "u");
+  assert.deepEqual(aj.orden, ["glucosa", "metas", "cuerpo", "suplementos"]);
+  assert.equal(aj.glucose.hi, 130);
+  assert.deepEqual(serieDeEjercicio([{ user_id: "u", exercise_key: "a", session_id: 1, sets: [{ w: 10, r: 8 }, { w: 12, r: 6 }] }], [{ id: 1, date: "2026-12-01" }], "u", "a", "maquina"), [{ x: "2026-12-01", y: 12 }]);
 });

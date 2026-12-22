@@ -126,6 +126,16 @@ export function pedirDatos({ titulo, texto = "", campos = [], borrar = false, ok
             });
             return b;
           }));
+      } else if (c.tipo === "series") {
+        // Filas de inputs chicos lado a lado (ej: kg y reps por serie). Nombres: <col><n>.
+        control = el("div", { className: "series" },
+          ...Array.from({ length: c.filas }, (_, i) => el("div", { className: "serie" },
+            el("span", { className: "serie-n" }, `${i + 1}`),
+            ...c.columnas.map((col) => {
+              const inp = el("input", { name: `${col.nombre}${i}`, type: "number", value: c.valores?.[i]?.[col.nombre] ?? "", placeholder: col.placeholder || "", autocomplete: "off", ariaLabel: `Serie ${i + 1}: ${col.etiqueta}` });
+              inp.inputMode = "decimal"; inp.step = "any"; inp.min = 0;
+              return el("label", { className: "serie-col" }, inp, el("small", {}, col.etiqueta));
+            }))));
       } else if (c.tipo === "textarea") {
         control = el("textarea", { name: c.nombre, rows: 3, value: c.valor ?? "", placeholder: c.placeholder || "", maxLength: c.max || 500 });
       } else if (c.tipo === "select") {
@@ -147,9 +157,9 @@ export function pedirDatos({ titulo, texto = "", campos = [], borrar = false, ok
         }
         if (c.lista) control.setAttribute("list", `lista-${c.nombre}`);
       }
-      const fila = el(c.tipo === "chips" ? "div" : "label", { className: "campo" },
+      const fila = el(c.tipo === "chips" || c.tipo === "series" ? "div" : "label", { className: "campo" },
         el("span", { className: "campo-etiqueta" }, c.etiqueta), control,
-        c.ayuda ? el("span", { className: "campo-ayuda" }, c.ayuda) : null);
+        c.ayuda || c.ayudaFn ? el("span", { className: "campo-ayuda" }, c.ayuda || "") : null);
       if (c.lista) fila.append(el("datalist", { id: `lista-${c.nombre}` }, ...c.lista.map((v) => el("option", { value: v }))));
       fila.dataset.campo = c.nombre;
       return fila;
@@ -164,6 +174,10 @@ export function pedirDatos({ titulo, texto = "", campos = [], borrar = false, ok
     function actualizarVisibles() {
       const datos = valores();
       campos.forEach((c, i) => {
+        if (c.ayudaFn) {
+          const ayuda = filas[i].querySelector(".campo-ayuda");
+          try { ayuda.textContent = c.ayudaFn(datos) || ""; } catch { ayuda.textContent = ""; }
+        }
         if (!c.visibleSi) return;
         const visible = c.visibleSi.valores.includes(String(datos[c.visibleSi.campo] ?? ""));
         filas[i].hidden = !visible;
