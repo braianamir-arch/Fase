@@ -318,6 +318,22 @@ async function mandarToque(kind) {
   await cambiar("touches", () => db.insertar("touches", { to_user: otro.id, kind }), { mensaje: `${info.emoji} Enviado a ${otro.name}` });
 }
 
+async function escribirToque() {
+  const otro = pareja();
+  if (!otro) return toast("Tu pareja todavía no entró a NIDO.", { tipo: "error" });
+  const d = await pedirDatos({
+    titulo: `Toque para ${otro.name}`,
+    texto: "Le llega como aviso al celu, cortito.",
+    ok: "Mandar",
+    campos: [
+      { nombre: "texto", etiqueta: "¿Qué le querés decir?", requerido: true, max: 60, placeholder: "Ej: Llego en 10 😊" },
+      { nombre: "emoji", etiqueta: "Emoji", tipo: "chips", opciones: L.EMOJIS_TOQUE.map((e) => [e, e]), valor: "💬" },
+    ],
+  });
+  if (!d || !d.texto.trim()) return;
+  await mandarToque(L.toqueEscrito(d.emoji, d.texto));
+}
+
 // ---------- Navegación ----------
 function armarTabs() {
   for (const b of document.querySelectorAll(".tab")) {
@@ -457,8 +473,11 @@ function vistaHoy() {
       const info = L.toque(t.kind);
       return el("div", { className: "toque-recibido" }, el("span", {}, info.emoji), el("span", {}, el("strong", {}, info.texto), el("small", {}, L.haceCuanto(t.created_at))));
     })) : null,
-    el("div", { className: "toques" }, ...L.TOQUES.map((t) =>
-      boton([el("span", { className: "toque-emoji" }, t.emoji), el("span", {}, t.texto)], () => mandarToque(t.id), "toque"))));
+    el("div", { className: "segmentado chico toques-tabs" }, ...[["carino", "Cariño"], ["estado", "Cómo estoy"]].map(([v, t]) =>
+      boton(t, () => { estado.toqueTab = v; vibrar(6); render({ suave: true }); }, `segmento${(estado.toqueTab || "carino") === v ? " activo" : ""}`))),
+    el("div", { className: "toques" }, ...((estado.toqueTab || "carino") === "estado" ? L.ESTADOS : L.TOQUES).map((t) =>
+      boton([el("span", { className: "toque-emoji" }, t.emoji), el("span", {}, t.texto)], () => mandarToque(t.id), "toque")),
+    boton([el("span", { className: "toque-emoji" }, "✍️"), el("span", {}, "Escribir uno")], escribirToque, "toque toque-escribir")));
 
   // Alertas de pagos
   const pagosUrgentes = L.ordenarPagos(D("bills"), h).filter((b) => ["vencido", "hoy", "pronto"].includes(L.estadoPago(b, h).clave));

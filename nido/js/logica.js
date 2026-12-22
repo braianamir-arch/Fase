@@ -14,7 +14,28 @@ export const TOQUES = [
   { id: "salgo", emoji: "🚶", texto: "Ya salgo" },
   { id: "abrazo", emoji: "🫂", texto: "Abrazo" },
 ];
-export const toque = (id) => TOQUES.find((t) => t.id === id) || { id, emoji: "💌", texto: "Toque" };
+// Toques de estado: para contarle al otro en qué andás.
+export const ESTADOS = [
+  { id: "est_trabajando", emoji: "💻", texto: "Trabajando a full" },
+  { id: "est_tranqui", emoji: "😌", texto: "Tranqui, al pedo" },
+  { id: "est_peli", emoji: "🍿", texto: "Viendo una peli" },
+  { id: "est_comiendo", emoji: "🍝", texto: "Comiendo algo" },
+  { id: "est_gym", emoji: "🏋️", texto: "En el gym" },
+  { id: "est_manejando", emoji: "🚗", texto: "Manejando, después te escribo" },
+  { id: "est_super", emoji: "🛒", texto: "En el súper" },
+  { id: "est_dormir", emoji: "😴", texto: "Me voy a dormir" },
+];
+export const EMOJIS_TOQUE = ["💬", "❤️", "😘", "🥺", "😂", "🔥", "☕", "🎉", "🙏", "👀"];
+// Toque escrito: "msg:<emoji>|<texto>".
+export const toqueEscrito = (emoji, texto) => `msg:${EMOJIS_TOQUE.includes(emoji) ? emoji : "💬"}|${String(texto || "").replace(/\s+/g, " ").trim().slice(0, 60)}`;
+export function toque(id) {
+  const k = String(id || "");
+  if (k.startsWith("msg:")) {
+    const [emoji, ...resto] = k.slice(4).split("|");
+    return { id: k, emoji: emoji || "💬", texto: resto.join("|") || "Toque", escrito: true };
+  }
+  return TOQUES.find((t) => t.id === k) || ESTADOS.find((t) => t.id === k) || { id: k, emoji: "💌", texto: "Toque" };
+}
 
 export const FRECUENCIAS = { once: "Una vez", daily: "Todos los días", weekly: "Cada semana", monthly: "Cada mes" };
 export const ESTADOS_INV = ["verde", "amarillo", "rojo"];

@@ -101,7 +101,18 @@ async function diario() {
 const TOQUES: Record<string, [string, string]> = {
   te_extrano: ["❤️", "Te extraño"], que_haces: ["👋", "¿Qué hacés?"], llegaste: ["🏠", "¿Llegaste?"], comemos: ["🍽️", "¿Comemos?"],
   te_amo: ["💋", "Te amo"], mira_esto: ["😂", "Mirá esto"], salgo: ["🚶", "Ya salgo"], abrazo: ["🫂", "Abrazo"],
+  est_trabajando: ["💻", "Trabajando a full"], est_tranqui: ["😌", "Tranqui, al pedo"], est_peli: ["🍿", "Viendo una peli"],
+  est_comiendo: ["🍝", "Comiendo algo"], est_gym: ["🏋️", "En el gym"], est_manejando: ["🚗", "Manejando, después te escribo"],
+  est_super: ["🛒", "En el súper"], est_dormir: ["😴", "Me voy a dormir"],
 };
+// Toque escrito por la persona: "msg:<emoji>|<texto>".
+function toqueDe(kind: string): [string, string] {
+  if (kind.startsWith("msg:")) {
+    const [emoji, ...resto] = kind.slice(4).split("|");
+    return [emoji || "💬", (resto.join("|") || "Toque").slice(0, 60)];
+  }
+  return TOQUES[kind] || ["💌", "Toque"];
+}
 const horaLocal = (iso: string) => new Date(new Date(iso).getTime() - 3 * 3600_000).toISOString().slice(11, 16);
 
 async function cola() {
@@ -122,7 +133,7 @@ async function cola() {
     if (new Date(i.created_at).getTime() < viejo) continue;
     if (i.tipo === "toque") {
       if (aj(i.para).toques === false) continue;
-      const [emoji, texto] = TOQUES[i.item] || ["💌", "Toque"];
+      const [emoji, texto] = toqueDe(String(i.item));
       const tarde = Date.now() - new Date(i.created_at).getTime() > 15 * 60_000;
       enviados += await enviar(i.para, {
         title: `${emoji} ${nombre(i.de)}: ${texto}`,

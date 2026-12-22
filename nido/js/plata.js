@@ -8,11 +8,11 @@
 import { abrir, abrirConLlave, cifrar, crearLlave, esBoveda, validarPin } from "./seguridad.js";
 import {
   CATEGORIAS_GASTO, aPesos, cuotaPrestamo, estadoFijo, estadoVariable, finanzasVacias, fijosDelMes, mesDe, mesesEntre, montoDelMes,
-  normalizarFinanzas, nuevoIdF, prestamosDelMes, primerMesPago, resumenMes, resumenTarjeta, sumarMeses, suscripcionesDelMes, variablesDelMes,
+  normalizarFinanzas, nuevoIdF, prestamosDelMes, primerMesPago, proyeccion, resumenMes, resumenTarjeta, sumarMeses, suscripcionesDelMes, variablesDelMes,
 } from "./finanzas.js";
 
 const PERFILES = ["finanzas", "completo"]; // el de "Todo en uno": solo finanzas o completo
-const p = { fila: null, llave: null, datos: null, cargando: false, error: "", buscado: false, capas: [], segTarjeta: "mes", escucha: false, c: null };
+const p = { fila: null, llave: null, datos: null, cargando: false, error: "", buscado: false, capas: [], segTarjeta: "mes", escucha: false, c: null, mesAbierto: null };
 
 // ---------- Lógica pura (se prueba sin DOM) ----------
 export function elegirFila(filas = []) {
@@ -309,7 +309,8 @@ function pantallaResumen(c) {
   // Si lo que estaba abierto ya no existe (se borró en otro celular), se vuelve atrás.
   while (p.capas.length) {
     const capa = p.capas.at(-1);
-    const vista = capa.tipo === "tarjeta" ? capaTarjeta(c, x, capa.id)
+    const vista = capa.tipo === "meses" ? capaMeses(c, x)
+      : capa.tipo === "tarjeta" ? capaTarjeta(c, x, capa.id)
       : capa.tipo === "lista" ? capaLista(c, x, capa.filtro)
       : capa.tipo === "compra" ? capaCompra(c, x, capa.id)
       : capaGasto(c, x, capa.id);
@@ -368,7 +369,17 @@ function inicio(c, x) {
     el("a", { className: "btn btn-suave", href: "../", rel: "noopener" }, "Sueldo y ajustes en Todo en uno"),
     boton([c.icono("candado", "ico ico-chico"), "Cerrar"], async () => { await borrarLlave(claveLlave(c)); cerrar(); c.render(); }, "btn-mini"));
 
-  return [principal, anotar, tarjetas, fichas, lista, pie];
+  // Lo que viene: los próximos meses (lo que más se usa de Finanzas).
+  const prox = proyeccion(f, mes, 4, tasas).slice(1);
+  const corto = new Intl.NumberFormat("es-AR", { notation: "compact", maximumFractionDigits: 1 });
+  const viene = el("button", { type: "button", className: "lo-que-viene" },
+    el("span", { className: "lqv-txt" }, el("strong", {}, "Lo que viene"), el("small", {}, "Lo que vas a pagar los próximos meses")),
+    el("span", { className: "lqv-meses" }, ...prox.map((m, i) => el("span", { className: `lqv-mes c-${COLORES_MES[i + 1]}` },
+      el("small", {}, capital(nombreMes(m.mes)).slice(0, 3)), el("b", {}, `$${corto.format(m.total)}`)))),
+    el("span", { className: "chev" }, "›"));
+  viene.addEventListener("click", () => abrirCapa(c, { tipo: "meses" }));
+
+  return [principal, anotar, viene, tarjetas, fichas, lista, pie];
 }
 
 function caraTarjeta(c, x, t, grande = false) {
@@ -397,6 +408,40 @@ function filaMov(c, x, m) {
     el("span", { className: "chev" }, "›"));
   b.addEventListener("click", () => abrirCapa(c, { tipo: m.tarjetaId && !m.tipo ? "compra" : "gasto", id: m.id }));
   return b;
+}
+
+// ---- Capa: Lo que viene (igual que en Finanzas) ----
+const COLORES_MES = ["lima", "rosa", "lavanda", "naranja", "azul", "lima"];
+function capaMeses(c, x) {
+  const { el, L } = c;
+  const fmt = L.fmtPlata;
+  const meses = proyeccion(x.f, x.mes, 6, x.tasas);
+  const linea = (texto, monto) => el("li", {}, el("span", {}, texto), el("strong", {}, monto));
+  const grupo = (titulo, items) => (items.length ? [el("li", { className: "md-titulo" }, titulo), ...items] : []);
+  const fichas = meses.map((m, i) => {
+    const d = el("details", { className: `mes-ficha c-${COLORES_MES[i]}` },
+      el("summary", {},
+        el("div", { className: "mf-arriba" }, el("span", {}, `${capital(nombreMes(m.mes))} de ${m.mes.slice(0, 4)}`), el("strong", {}, fmt(m.total))),
+        el("div", { className: "mf-det" }, `Fijos ${fmt(m.fijos)}${m.prestamos ? ` · préstamos ${fmt(m.prestamos)}` : ""} · suscripciones ${fmt(m.suscripciones)} · tarjetas ${fmt(m.tarjetas)}${m.variables ? ` · otros ${fmt(m.variables)}` : ""}`),
+        m.ingresos ? el("div", { className: `mf-sobra${m.sobra < 0 ? " mal" : ""}` }, `${m.sobra >= 0 ? `Te sobran ${fmt(m.sobra)}` : `Te faltan ${fmt(-m.sobra)}`}${m.comision?.estimada ? " (con comisión estimada)" : ""}`) : null,
+        m.ultimasCuotas.length ? el("div", { className: "mf-det" }, `🎉 Última cuota: ${m.ultimasCuotas.join(", ")}`) : null,
+        el("span", { className: "mf-ver" }, "Ver detalle")),
+      el("ul", { className: "mes-detalle" },
+        ...grupo("Fijos", m.detalle.fijos.map((g) => linea(g.concepto, fmtM(c, montoDelMes(g, m.mes), g.moneda, x.tasas)))),
+        ...grupo("Préstamos", m.detalle.prestamos.map((g) => { const q = cuotaPrestamo(g, m.mes); return linea(`${g.concepto}${q ? ` (${q.numero}/${q.de})` : ""}`, fmtM(c, montoDelMes(g, m.mes), g.moneda, x.tasas)); })),
+        ...grupo("Suscripciones", m.detalle.suscripciones.map((g) => linea(g.concepto, fmtM(c, g.monto, g.moneda, x.tasas)))),
+        ...grupo("Tarjetas", m.detalle.cuotas.map((q) => linea(`${q.compra.concepto}${q.numero != null && q.de > 1 ? ` (${q.numero}/${q.de})` : ""} · ${q.tarjeta.nombre}`, fmtM(c, q.monto, q.compra.moneda, x.tasas)))),
+        ...grupo("Otros", m.detalle.variables.map((g) => linea(g.concepto, fmtM(c, g.monto, g.moneda, x.tasas)))),
+        m.total ? null : el("li", { className: "md-titulo" }, "Nada cargado para este mes")));
+    if (p.mesAbierto === m.mes) d.open = true;
+    d.addEventListener("toggle", () => { p.mesAbierto = d.open ? m.mes : p.mesAbierto === m.mes ? null : p.mesAbierto; });
+    return d;
+  });
+  return [
+    barraVolver(c, "Plata"),
+    el("div", { className: "meses-cab" }, el("h2", {}, "Lo que viene"), el("p", {}, "Tocá un mes para ver qué vas a pagar.")),
+    el("div", { className: "meses-fichas" }, ...fichas),
+  ];
 }
 
 // ---- Capa: una tarjeta ----
