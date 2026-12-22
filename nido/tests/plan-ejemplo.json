@@ -1,0 +1,26 @@
+{
+ "sueldo": {"monto": 500000, "dia": 5},
+ "tarjetas": [{"nombre": "Tarjeta A", "limite": 100000, "cierre": 20, "vence": 27, "color": "naranja"}],
+ "gastos": [
+  {"concepto": "Préstamo de prueba", "tipo": "prestamo", "categoria": "prestamos", "monto": 10000, "cuotas": 6, "fecha": "2027-01-10", "dia": 10, "moneda": "ARS", "pagos": {}, "montosMes": {}},
+  {"concepto": "Movistar 50GB", "tipo": "fijo", "categoria": "servicios", "monto": 20000, "fecha": "2026-12-04", "dia": 4, "moneda": "ARS", "pagos": {"2026-12": 20000}, "montosMes": {"2027-01": 15000}},
+  {"concepto": "Deuda de prueba", "tipo": "prestamo", "categoria": "prestamos", "monto": 50000, "cuotas": 2, "fecha": "2027-01-10", "dia": 10, "moneda": "ARS", "pagos": {}, "montosMes": {}}
+ ],
+ "porVencer": [
+  {"empresa": "Tarjeta A", "concepto": "Resumen de tarjeta", "monto": 80000, "moneda": "ARS", "vence": "2026-12-27"},
+  {"empresa": "Movistar", "concepto": "Factura móvil 50GB", "monto": 15000, "moneda": "ARS", "vence": "2027-01-04"}
+ ],
+ "pasos": [
+  {"cuando": "24/12", "que": "Paso 1", "monto": 1000},
+  {"cuando": "26/12", "que": "Paso 2", "monto": 2000},
+  {"cuando": "27/12", "que": "Paso 3", "monto": 3000},
+  {"cuando": "28/12", "que": "Paso 4", "monto": 0},
+  {"cuando": "03/01", "que": "Paso 5", "monto": 4000}
+ ],
+ "alCobrar": [
+  {"que": "Orden 1", "monto": 1}, {"que": "Orden 2", "monto": 2}, {"que": "Orden 3", "monto": 3},
+  {"que": "Orden 4", "monto": 4}, {"que": "Orden 5", "monto": 5}, {"que": "Orden 6", "monto": 6}
+ ],
+ "regla": "Regla de prueba.",
+ "queda": "Texto de prueba."
+}

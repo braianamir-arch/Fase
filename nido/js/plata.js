@@ -10,9 +10,10 @@ import {
   CATEGORIAS_GASTO, aPesos, cuotaPrestamo, estadoFijo, estadoVariable, finanzasVacias, fijosDelMes, mesDe, mesesEntre, montoDelMes,
   normalizarFinanzas, nuevoIdF, prestamosDelMes, primerMesPago, proyeccion, resumenMes, resumenTarjeta, sumarMeses, suscripcionesDelMes, variablesDelMes,
 } from "./finanzas.js";
+import { aplicarBandeja, confirmarLlegado, descartarLlegado, limpiarVencimientos, marcarPaso, marcarVencimiento, porVencerOrdenado } from "./bandeja.js";
 
 const PERFILES = ["finanzas", "completo"]; // el de "Todo en uno": solo finanzas o completo
-const p = { fila: null, llave: null, datos: null, cargando: false, error: "", buscado: false, capas: [], segTarjeta: "mes", escucha: false, c: null, mesAbierto: null };
+const p = { fila: null, llave: null, datos: null, cargando: false, error: "", buscado: false, capas: [], segTarjeta: "mes", escucha: false, c: null, mesAbierto: null, bandeja: "nada" };
 
 // ---------- Lógica pura (se prueba sin DOM) ----------
 export function elegirFila(filas = []) {
@@ -152,7 +153,33 @@ export function vistaPlata(c) {
   if (p.error && !p.fila) return [tarjeta("Plata", {}, vacio(p.error, "⚠️"), boton("Reintentar", () => { p.buscado = false; c.render(); }, "btn ancho"))];
   if (!p.fila) return pantallaCrear(c);
   if (!p.datos) return pantallaAbrir(c);
+  if (p.bandeja === "nada") traerBandeja(c);
   return pantallaResumen(c);
+}
+
+// Lo que llegó solo (mails, plan de pagos) espera en plata_bandeja. Al abrir Plata se
+// pasa a la bóveda cifrada y recién después se borra de la bandeja.
+async function traerBandeja(c) {
+  p.bandeja = "trayendo";
+  try {
+    const filas = await c.db.leer("plata_bandeja", "order=created_at.asc&limit=200");
+    const hoy = c.hoy();
+    const limpio = limpiarVencimientos(p.datos, hoy);
+    if (!filas?.length) {
+      if (limpio.cambio) await guardar(c, (d) => limpiarVencimientos(d, hoy).datos);
+      p.bandeja = "listo";
+      return;
+    }
+    let nuevos = 0;
+    const ok = await guardar(c, (d) => { const r = aplicarBandeja(limpiarVencimientos(d, hoy).datos, filas); nuevos = r.nuevos; return r.datos; });
+    if (!ok) { p.bandeja = "nada"; return; }
+    const ids = filas.map((f) => f.id).filter((id) => /^[0-9a-f-]{36}$/.test(id));
+    for (let i = 0; i < ids.length; i += 50) await c.db.borrar("plata_bandeja", { consulta: `id=in.(${ids.slice(i, i + 50).join(",")})` });
+    p.bandeja = "listo";
+    if (nuevos) c.toast(nuevos === 1 ? "Llegó 1 cosa nueva de tus mails" : `Llegaron ${nuevos} cosas de tus mails`);
+  } catch {
+    p.bandeja = "listo"; // sin la tabla o sin internet: Plata anda igual
+  }
 }
 
 function pantallaAbrir(c) {
@@ -310,6 +337,7 @@ function pantallaResumen(c) {
   while (p.capas.length) {
     const capa = p.capas.at(-1);
     const vista = capa.tipo === "meses" ? capaMeses(c, x)
+      : capa.tipo === "plan" ? capaPlan(c, x)
       : capa.tipo === "tarjeta" ? capaTarjeta(c, x, capa.id)
       : capa.tipo === "lista" ? capaLista(c, x, capa.filtro)
       : capa.tipo === "compra" ? capaCompra(c, x, capa.id)
@@ -379,7 +407,83 @@ function inicio(c, x) {
     el("span", { className: "chev" }, "›"));
   viene.addEventListener("click", () => abrirCapa(c, { tipo: "meses" }));
 
-  return [principal, anotar, viene, tarjetas, fichas, lista, pie];
+  return [principal, llegaronSolos(c, x), porVencer(c, x), anotar, viene, botonPlan(c), tarjetas, fichas, lista, pie];
+}
+
+// ---- Llegaron solos: gastos de los mails para sumar con un toque ----
+function llegaronSolos(c, x) {
+  const { el, boton, tarjeta } = c;
+  const lista = p.datos.llegados || [];
+  if (!lista.length) return null;
+  const fila = (l) => el("div", { className: "llego" },
+    el("span", { className: "fila-emoji" }, catDe(categoriaMail(l)).icono),
+    el("span", { className: "fila-txt" }, el("strong", {}, l.empresa), el("small", {}, `${l.concepto ? `${l.concepto.replace(/^Compra con tarjeta:\s*/i, "")} · ` : ""}${l.fecha ? c.L.cuandoTexto(l.fecha, x.h) : "Sin fecha"}`)),
+    el("strong", { className: "monto" }, fmtM(c, l.monto, l.moneda, x.tasas)),
+    el("span", { className: "llego-acc" },
+      boton("No", () => guardar(c, (d) => descartarLlegado(d, l.id), "Listo, no se suma"), "btn-mini"),
+      boton("Sumar", () => guardar(c, (d) => confirmarLlegado(d, l.id, x.h), "Sumado"), "btn-mini btn-sumar")));
+  return tarjeta("Llegaron solos", { sub: `${lista.length === 1 ? "1 gasto" : `${lista.length} gastos`} de tus mails. Sumalos con un toque.`, clase: "tarjeta-llegaron" },
+    el("div", { className: "lista" }, ...lista.slice(0, 6).map(fila)),
+    lista.length > 6 ? el("p", { className: "nota" }, `Y ${lista.length - 6} más abajo de estos.`) : null,
+    lista.length > 1 ? boton("Sumar todos", () => guardar(c, (d) => lista.reduce((acc, l) => confirmarLlegado(acc, l.id, x.h), d), "Sumados"), "btn btn-suave ancho") : null);
+}
+const categoriaMail = (l) => (/movistar|claro/i.test(l.empresa) ? "servicios" : /google play/i.test(l.empresa) ? "suscripciones" : "otros");
+
+// ---- Por vencer: facturas y resúmenes que llegaron (o del plan) ----
+function porVencer(c, x) {
+  const { el, boton, tarjeta } = c;
+  const lista = porVencerOrdenado(p.datos);
+  if (!lista.length) return null;
+  const cuando = (v) => {
+    if (!v.vence) return "Sin fecha";
+    const dias = c.L.diferenciaDias(x.h, v.vence);
+    return dias < 0 ? `Venció hace ${-dias} día${dias === -1 ? "" : "s"}` : dias === 0 ? "Vence hoy" : dias === 1 ? "Vence mañana" : `Vence en ${dias} días (${v.vence.slice(8, 10)}/${v.vence.slice(5, 7)})`;
+  };
+  const fila = (v) => {
+    const dias = v.vence ? c.L.diferenciaDias(x.h, v.vence) : 99;
+    return el("div", { className: `vence${dias <= 2 ? " vence-ya" : ""}` },
+      el("span", { className: "fila-txt" }, el("strong", {}, `${v.empresa}${v.concepto ? ` · ${v.concepto.replace(/^Factura móvil\s*/i, "")}` : ""}`), el("small", {}, cuando(v))),
+      el("strong", { className: "monto" }, v.monto ? `${fmtM(c, v.monto, v.moneda, x.tasas)}${v.extra ? ` ${v.extra}` : ""}` : "Sin monto"),
+      boton("Pagada", () => guardar(c, (d) => marcarVencimiento(d, v.id, true, x.h), `${v.empresa}: pagada`), "btn-mini"));
+  };
+  return tarjeta("Por vencer", { sub: "Lo que te llegó por mail para pagar" }, el("div", { className: "lista" }, ...lista.slice(0, 5).map(fila)));
+}
+
+// ---- Plan de pagos ----
+function botonPlan(c) {
+  const plan = p.datos.plan;
+  if (!plan) return null;
+  const { el } = c;
+  const todos = [...(plan.pasos || []), ...(plan.alCobrar || [])];
+  const hechos = todos.filter((x) => x.hecho).length;
+  const b = el("button", { type: "button", className: "lo-que-viene plan-btn" },
+    el("span", { className: "lqv-txt" }, el("strong", {}, "Plan de pagos"), el("small", {}, hechos ? `${hechos} de ${todos.length} hechos` : "Qué pagar y en qué orden")),
+    el("span", { className: "chev" }, "›"));
+  b.addEventListener("click", () => abrirCapa(c, { tipo: "plan" }));
+  return b;
+}
+
+function capaPlan(c, x) {
+  const plan = p.datos.plan;
+  if (!plan) return null;
+  const { el, tarjeta } = c;
+  const fmt = c.L.fmtPlata;
+  const paso = (s, i, numerado) => {
+    const caja = el("input", { type: "checkbox", checked: Boolean(s.hecho), ariaLabel: s.que });
+    caja.addEventListener("change", () => guardar(c, (d) => marcarPaso(d, s.id, caja.checked)));
+    return el("label", { className: `paso${s.hecho ? " hecho" : ""}` }, caja,
+      el("span", { className: "fila-txt" },
+        el("strong", {}, `${numerado ? `${i + 1}. ` : ""}${s.que}`),
+        s.cuando || s.nota ? el("small", {}, [s.cuando, s.nota].filter(Boolean).join(" · ")) : null),
+      el("strong", { className: "monto" }, s.monto ? fmt(s.monto) : "$0"));
+  };
+  return [
+    barraVolver(c, "Plata"),
+    el("div", { className: "meses-cab" }, el("h2", {}, "Plan de pagos"), el("p", {}, "Tildá cada cosa cuando la pagues.")),
+    (plan.pasos || []).length ? tarjeta("Hasta que cobres", { sub: plan.queda || "" }, el("div", { className: "lista" }, ...plan.pasos.map((s, i) => paso(s, i, false)))) : null,
+    (plan.alCobrar || []).length ? tarjeta("Cuando cobres, en este orden", { sub: "Con cada parte del sueldo que entre" }, el("div", { className: "lista" }, ...plan.alCobrar.map((s, i) => paso(s, i, true)))) : null,
+    plan.regla ? el("p", { className: "nota plan-regla" }, plan.regla) : null,
+  ];
 }
 
 function caraTarjeta(c, x, t, grande = false) {
@@ -781,5 +885,6 @@ export function plataSalir() {
   p.capas = [];
   p.fila = null;
   p.buscado = false;
+  p.bandeja = "nada";
   cerrar();
 }
