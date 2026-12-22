@@ -762,3 +762,21 @@ input, select, textarea { border-radius: 18px; }
 .toques-tabs { margin-bottom: 2px; }
 .toque-escribir { background: var(--acento-suave); color: var(--acento); }
 .toque > span:last-child { text-align: center; line-height: 1.2; }
+
+/* ---- Plata: llegaron solos, por vencer y plan de pagos (1.6) ---- */
+.tarjeta-llegaron { background: linear-gradient(180deg, #F0F6DA 0%, var(--superficie) 70%); }
+.llego, .vence, .paso { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 12px 2px; border-bottom: 1px solid var(--borde); }
+.llego { grid-template-columns: auto 1fr auto; grid-template-areas: "emoji txt monto" "acc acc acc"; }
+.llego .fila-emoji { grid-area: emoji; } .llego .fila-txt { grid-area: txt; } .llego .monto { grid-area: monto; }
+.llego-acc { grid-area: acc; display: flex; justify-content: flex-end; gap: 8px; }
+.btn-sumar { background: var(--acento); color: var(--acento-texto); }
+.llego:last-child, .vence:last-child, .paso:last-child { border-bottom: 0; }
+.vence { grid-template-columns: 1fr auto auto; }
+.vence-ya small { color: var(--rojo); font-weight: 600; }
+.paso { grid-template-columns: auto 1fr auto; cursor: pointer; }
+.paso input { width: 22px; height: 22px; accent-color: var(--acento); }
+.paso.hecho .fila-txt strong, .paso.hecho .monto { text-decoration: line-through; opacity: .5; }
+.plan-btn { margin-top: 0; }
+.plan-regla { padding: 0 6px; }
+.fila-txt { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fila-txt strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
