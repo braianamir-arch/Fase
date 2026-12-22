@@ -343,7 +343,15 @@ function render({ suave = false } = {}) {
 
   const vista = $("#vista");
   const y = scrollY;
-  const contenido = VISTAS[estado.vista]();
+  let contenido;
+  try {
+    contenido = VISTAS[estado.vista]();
+  } catch (err) {
+    // Nunca dejar la pantalla anterior: se muestra qué falló y se puede reintentar.
+    console.error(err);
+    contenido = [tarjeta("No se pudo mostrar esta pantalla", {}, vacio(`Error: ${err?.message || err}`, "⚠️"),
+      boton("Reintentar", () => render(), "btn ancho"))];
+  }
   vista.replaceChildren(...contenido.filter(Boolean));
   vista.classList.toggle("entrar", !suave);
   if (!suave) {
