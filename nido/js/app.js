@@ -65,7 +65,8 @@ async function iniciar() {
   registrarSW();
   addEventListener("online", () => { estado.enLinea = true; $("#sin-red").hidden = true; recargar(); });
   addEventListener("offline", () => { estado.enLinea = false; $("#sin-red").hidden = false; });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && estado.yo) recargar(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { revisarVersion(); if (estado.yo) recargar(); } });
+  setInterval(() => { if (!document.hidden) revisarVersion(); }, 20 * 60 * 1000);
   db.alSalir(() => mostrarLogin("La sesión se cerró. Volvé a entrar."));
 
   if (!db.sesion) return mostrarLogin();
@@ -1364,7 +1365,26 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", colorBar
 // ---------- Service worker ----------
 function registrarSW() {
   if (!("serviceWorker" in navigator) || location.protocol === "file:") return;
-  navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(() => {});
+}
+
+// La app queda abierta en el celular por días: al volver a ella se fija si hay una versión
+// nueva publicada y, si la hay, se recarga sola (salvo que haya algo a medio escribir).
+let revisandoVersion = false;
+async function revisarVersion() {
+  if (revisandoVersion || !navigator.onLine || location.protocol === "file:") return;
+  revisandoVersion = true;
+  try {
+    const r = await fetch(`js/config.js?v=${Date.now()}`, { cache: "no-store" });
+    const nueva = r.ok ? (await r.text()).match(/VERSION = "([^"]+)"/)?.[1] : null;
+    if (!nueva || nueva === VERSION) return;
+    navigator.serviceWorker?.getRegistration?.().then((reg) => reg?.update()).catch(() => {});
+    if ($("#hoja")?.open) return; // se vuelve a fijar la próxima vez
+    toast(`Actualizando NIDO a la ${nueva}…`);
+    setTimeout(() => location.reload(), 700);
+  } catch { /* sin internet: queda la que está */ } finally {
+    revisandoVersion = false;
+  }
 }
 
 // Lo que necesitan las pantallas de Gym y Plata (módulos aparte).
@@ -1382,7 +1402,19 @@ const ctx = {
 };
 
 // Título grande arriba (como One UI) que se achica al bajar.
-addEventListener("scroll", () => document.body.classList.toggle("compacta", scrollY > 48), { passive: true });
+// Encabezado: se achica cuando la fila del título queda pegada arriba, con margen para que
+// no titile justo en el borde.
+{
+  let compacta = false, pedido = false;
+  const mirar = () => {
+    pedido = false;
+    const y = scrollY;
+    const pega = innerHeight * 0.09 + 20; // donde la fila del título queda pegada arriba
+    const quiere = compacta ? y > pega - 28 : y > pega - 4;
+    if (quiere !== compacta) { compacta = quiere; document.body.classList.toggle("compacta", compacta); }
+  };
+  addEventListener("scroll", () => { if (!pedido) { pedido = true; requestAnimationFrame(mirar); } }, { passive: true });
+}
 
 // Al pasar la medianoche o volver a la app, "hoy" cambia: se repinta cada minuto.
 setInterval(() => { if (estado.yo && !document.hidden && !$("#hoja").open) render({ suave: true }); }, 60000);

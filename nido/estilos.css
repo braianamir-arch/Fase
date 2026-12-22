@@ -810,3 +810,18 @@ input, select, textarea { border-radius: 18px; }
 .top-nom small { opacity: .55; }
 .top-pista { grid-column: 1 / -1; height: 8px; border-radius: 6px; background: var(--borde); overflow: hidden; }
 .top-barra { height: 100%; border-radius: 6px; background: var(--acento); }
+
+/* ---- Encabezado sin tirones (1.7.1) ----
+   Antes, al bajar, el encabezado cambiaba de alto: la página saltaba, volvía a agrandarse y
+   quedaba "tildado" entre grande y chico. Ahora mide siempre lo mismo: la parte de arriba
+   (aire y fecha) se va con el scroll y la fila del título queda fija. Solo cambian el fondo,
+   la opacidad y una escala, que no mueven nada. */
+.cabecera { --alto-arriba: calc(9vh + 20px); top: calc(-1 * var(--alto-arriba)); transition: background .25s, box-shadow .25s; }
+body.compacta .cabecera { padding: calc(env(safe-area-inset-top) + 9vh) 22px 18px; box-shadow: 0 1px 0 var(--borde); }
+.cabecera-fecha { height: 20px; transition: opacity .2s; }
+body.compacta .cabecera-fecha { display: block; opacity: 0; }
+.cabecera-titulo, body.compacta .cabecera-titulo { font-size: 38px; transform-origin: left bottom; transition: transform .28s var(--suave); will-change: transform; }
+body.compacta .cabecera-titulo { transform: translateY(2px) scale(.62); }
+body.compacta .estado-vivo { margin-bottom: 18px; }
+.cabecera .avatar-btn { transition: transform .28s var(--suave); }
+body.compacta .cabecera .avatar-btn { transform: scale(.86); }
