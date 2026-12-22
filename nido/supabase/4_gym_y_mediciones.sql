@@ -1,0 +1,4 @@
+-- NIDO 1.1 (aplicado el 22/12/2026): rutinas, series y mediciones.
+-- Rutinas y series: las ven los dos, cada uno cambia las suyas. Mediciones: solo su dueño.
+-- El texto completo de la migración quedó registrado en Supabase como "nido_gym_y_mediciones".
+-- Tablas: gym_routines, gym_sets, health_logs; columna nueva gym_sessions.day_key.
